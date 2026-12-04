@@ -1,0 +1,310 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:sp="clr-namespace:ScottPlot.Avalonia;assembly=ScottPlot.Avalonia"
+        mc:Ignorable="d" d:DesignWidth="1200" d:DesignHeight="800"
+        x:Class="Gerador5b.Views.MainWindow"
+        Title="Gerador de Eventos e Telemetria - Módulo 5b"
+        Width="1200" Height="820" MinWidth="980" MinHeight="660"
+        WindowStartupLocation="CenterScreen">
+
+  <!-- Avalonia não tem GroupBox; um Border com título faz o mesmo papel dos grupos do mockup WinForms. -->
+  <Window.Styles>
+    <Style Selector="Border.grupo">
+      <Setter Property="BorderBrush" Value="#B5B5B5" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="4" />
+      <Setter Property="Padding" Value="10" />
+      <Setter Property="Margin" Value="0,0,0,8" />
+    </Style>
+    <Style Selector="TextBlock.titulo">
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Margin" Value="0,0,0,8" />
+    </Style>
+    <Style Selector="TextBlock.rotulo">
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="TextBlock.dica">
+      <Setter Property="Foreground" Value="#666666" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <Style Selector="Grid.linha">
+      <Setter Property="Margin" Value="0,0,0,6" />
+    </Style>
+    <Style Selector="NumericUpDown">
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+    </Style>
+    <Style Selector="Border.indicador">
+      <Setter Property="Background" Value="#F3F5F8" />
+      <Setter Property="CornerRadius" Value="4" />
+      <Setter Property="Padding" Value="10,6" />
+      <Setter Property="Margin" Value="0,0,6,0" />
+    </Style>
+    <Style Selector="TextBlock.valor">
+      <Setter Property="FontSize" Value="22" />
+      <Setter Property="FontWeight" Value="Bold" />
+    </Style>
+  </Window.Styles>
+
+  <DockPanel>
+
+    <!-- Barra de status -->
+    <Border DockPanel.Dock="Bottom" Background="#ECEFF3" BorderBrush="#C8CCD2" BorderThickness="0,1,0,0" Padding="10,5">
+      <DockPanel>
+        <TextBlock x:Name="txtStatus" DockPanel.Dock="Right" FontFamily="monospace" />
+        <TextBlock x:Name="txtMensagem" TextTrimming="CharacterEllipsis" Margin="0,0,16,0" />
+      </DockPanel>
+    </Border>
+
+    <TabControl Margin="6,2,6,0">
+
+      <!-- ======================= ABA PRINCIPAL ======================= -->
+      <TabItem Header="Gerador">
+        <Grid ColumnDefinitions="390,*" Margin="0,6,0,6">
+
+          <ScrollViewer Grid.Column="0" Padding="0,0,10,0">
+            <StackPanel>
+
+              <Border Classes="grupo" x:Name="painelRede">
+                <StackPanel>
+                  <TextBlock Classes="titulo" Text="Destino (Motor CEP 5a)" />
+                  <Grid Classes="linha" ColumnDefinitions="150,*">
+                    <TextBlock Classes="rotulo" Text="IP de destino:" />
+                    <TextBox Grid.Column="1" x:Name="txtIp" Text="127.0.0.1" />
+                  </Grid>
+                  <Grid ColumnDefinitions="150,*">
+                    <TextBlock Classes="rotulo" Text="Porta UDP:" />
+                    <NumericUpDown Grid.Column="1" x:Name="nudPorta" Minimum="1" Maximum="65535"
+                                   Increment="1" Value="5005" FormatString="0" />
+                  </Grid>
+                </StackPanel>
+              </Border>
+
+              <Border Classes="grupo">
+                <StackPanel>
+                  <TextBlock Classes="titulo" Text="Config. pacotes para gerar" />
+
+                  <!-- Com o lote rodando, só a quantidade total fica travada; os campos do
+                       evento valem ao clicar em "Aplicar evento" -->
+                  <StackPanel x:Name="painelParametros">
+                    <Grid Classes="linha" ColumnDefinitions="150,*">
+                      <TextBlock Classes="rotulo" Text="Macrozona:" />
+                      <ComboBox Grid.Column="1" x:Name="cmbZona" HorizontalAlignment="Stretch"
+                                SelectionChanged="CmbZona_SelectionChanged">
+                        <ComboBox.ItemTemplate>
+                          <DataTemplate>
+                            <TextBlock Text="{Binding Descricao}" />
+                          </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                      </ComboBox>
+                    </Grid>
+                    <TextBlock x:Name="txtFaixaZona" Classes="dica" Margin="150,0,0,8" />
+
+                    <Grid Classes="linha" ColumnDefinitions="150,*">
+                      <TextBlock Classes="rotulo" Text="Latitude:" />
+                      <TextBox Grid.Column="1" x:Name="txtLat" />
+                    </Grid>
+                    <Grid Classes="linha" ColumnDefinitions="150,*">
+                      <TextBlock Classes="rotulo" Text="Longitude:" />
+                      <TextBox Grid.Column="1" x:Name="txtLon" />
+                    </Grid>
+
+                    <Grid Classes="linha" ColumnDefinitions="150,*">
+                      <TextBlock Classes="rotulo" Text="Qtde total de pacotes:" />
+                      <NumericUpDown Grid.Column="1" x:Name="nudTotal" Minimum="1" Maximum="10000000"
+                                     Increment="1000" Value="300000" FormatString="N0" />
+                    </Grid>
+                    <Grid Classes="linha" ColumnDefinitions="150,*">
+                      <TextBlock Classes="rotulo" Text="Qtde mesma área:" />
+                      <NumericUpDown Grid.Column="1" x:Name="nudMesmaArea" Minimum="0" Maximum="10000000"
+                                     Increment="100" Value="1000" FormatString="N0" />
+                    </Grid>
+                    <Grid Classes="linha" ColumnDefinitions="150,*">
+                      <TextBlock Classes="rotulo" Text="Falhas isoladas:" />
+                      <NumericUpDown Grid.Column="1" x:Name="nudIsolados" Minimum="0" Maximum="10000000"
+                                     Increment="1" Value="0" FormatString="N0" />
+                    </Grid>
+                    <Grid Classes="linha" ColumnDefinitions="150,*">
+                      <TextBlock Classes="rotulo" Text="Código das falhas:" />
+                      <ComboBox Grid.Column="1" x:Name="cmbEvento" SelectedIndex="1" HorizontalAlignment="Stretch">
+                        <ComboBoxItem>0 - Operação normal</ComboBoxItem>
+                        <ComboBoxItem>1 - Falta de energia</ComboBoxItem>
+                        <ComboBoxItem>2 - Curto-circuito</ComboBoxItem>
+                        <ComboBoxItem>3 - Oscilação / transitório</ComboBoxItem>
+                      </ComboBox>
+                    </Grid>
+                  </StackPanel>
+
+                  <!-- Estes dois podem ser mexidos com o lote rodando -->
+                  <Grid Classes="linha" ColumnDefinitions="150,*">
+                    <TextBlock Classes="rotulo" Text="Taxa (pacotes/s):" />
+                    <NumericUpDown Grid.Column="1" x:Name="nudTaxa" Minimum="1" Maximum="50000"
+                                   Increment="1000" Value="30000" FormatString="N0"
+                                   ValueChanged="NudTaxa_ValueChanged" />
+                  </Grid>
+                  <CheckBox x:Name="chkManter" Content="Manter evento ativo (repete o lote até Parar)"
+                            Margin="0,2,0,10" IsCheckedChanged="ChkManter_IsCheckedChanged" />
+
+                  <Grid ColumnDefinitions="*,10,*" Margin="0,0,0,10">
+                    <Button Grid.Column="0" x:Name="btnIniciar" Content="Iniciar Envio" Height="36"
+                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                            Click="BtnIniciar_Click" />
+                    <Button Grid.Column="2" x:Name="btnParar" Content="Parar Envio" Height="36"
+                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                            Click="BtnParar_Click" />
+                  </Grid>
+
+                  <Grid ColumnDefinitions="*,10,*" Margin="0,0,0,4">
+                    <Button Grid.Column="0" x:Name="btnAplicarEvento" Content="Aplicar evento" Height="36"
+                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                            Click="BtnAplicarEvento_Click" />
+                    <Button Grid.Column="2" x:Name="btnApagarEvento" Content="Apagar evento da zona (restabelecer)" Height="36"
+                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                            Click="BtnApagarEvento_Click" />
+                  </Grid>
+                  <TextBlock x:Name="txtEventoAtual" Classes="dica" TextWrapping="Wrap" Margin="0,0,0,10"
+                             Text="Com o lote rodando, escolha a zona, ajuste os campos e clique em Aplicar evento (um evento por zona)." />
+
+                  <TextBlock x:Name="txtProgresso" Text="Quantidade pacotes enviados:" Margin="0,0,0,4" />
+                  <ProgressBar x:Name="barraProgresso" Minimum="0" Maximum="1" Value="0" Height="20"
+                               ShowProgressText="True" />
+                </StackPanel>
+              </Border>
+
+              <Border Classes="grupo">
+                <StackPanel>
+                  <TextBlock Classes="titulo" Text="Teste de oscilação (Regra 2)" />
+                  <Grid Classes="linha" ColumnDefinitions="150,*">
+                    <TextBlock Classes="rotulo" Text="id_consumidor:" />
+                    <NumericUpDown Grid.Column="1" x:Name="nudIdOsc" Minimum="1" Maximum="2000000000"
+                                   Increment="1" Value="4502" FormatString="0" />
+                  </Grid>
+                  <Grid Classes="linha" ColumnDefinitions="150,*">
+                    <TextBlock Classes="rotulo" Text="Nº de ciclos:" />
+                    <NumericUpDown Grid.Column="1" x:Name="nudCiclosOsc" Minimum="1" Maximum="100"
+                                   Increment="1" Value="1" FormatString="0" />
+                  </Grid>
+                  <Grid Classes="linha" ColumnDefinitions="150,*">
+                    <TextBlock Classes="rotulo" Text="Intervalo (ms):" />
+                    <NumericUpDown Grid.Column="1" x:Name="nudIntervaloOsc" Minimum="1" Maximum="600000"
+                                   Increment="100" Value="500" FormatString="N0" />
+                  </Grid>
+                  <Grid ColumnDefinitions="*,10,*" Margin="0,4,0,6">
+                    <Button Grid.Column="0" x:Name="btnInjetar" Content="Injetar Ciclo de Queda (1 → 0)"
+                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                            Click="BtnInjetar_Click" />
+                    <Button Grid.Column="2" x:Name="btnAlternar" Content="Alternar estado"
+                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                            Click="BtnAlternar_Click" />
+                  </Grid>
+                  <TextBlock x:Name="txtEstadoOsc" Classes="dica" Text="Nenhum consumidor em teste." />
+                  <TextBlock Classes="dica" Margin="0,4,0,0"
+                             Text="O ID em teste fica fora da varredura do lote, para não gerar transições falsas." />
+                </StackPanel>
+              </Border>
+
+            </StackPanel>
+          </ScrollViewer>
+
+          <!-- Monitoramento -->
+          <Border Grid.Column="1" Classes="grupo" Margin="0">
+            <Grid RowDefinitions="Auto,Auto,*">
+              <TextBlock Classes="titulo" Text="Visualização pacotes enviados" />
+
+              <UniformGrid Grid.Row="1" Columns="4" Margin="0,0,0,8">
+                <Border Classes="indicador">
+                  <StackPanel>
+                    <TextBlock Text="Total enviado" Classes="dica" />
+                    <TextBlock x:Name="txtTotalEnviado" Classes="valor" Text="0" />
+                  </StackPanel>
+                </Border>
+                <Border Classes="indicador">
+                  <StackPanel>
+                    <TextBlock Text="Taxa real (pacotes/s)" Classes="dica" />
+                    <TextBlock x:Name="txtTaxaReal" Classes="valor" Text="0" />
+                  </StackPanel>
+                </Border>
+                <Border Classes="indicador">
+                  <StackPanel>
+                    <TextBlock Text="Descartados" Classes="dica" />
+                    <TextBlock x:Name="txtDescartados" Classes="valor" Text="0" />
+                  </StackPanel>
+                </Border>
+                <Border Classes="indicador" Margin="0">
+                  <StackPanel>
+                    <TextBlock Text="Ciclo do lote" Classes="dica" />
+                    <TextBlock x:Name="txtCiclo" Classes="valor" Text="-" />
+                  </StackPanel>
+                </Border>
+              </UniformGrid>
+
+              <sp:AvaPlot Grid.Row="2" x:Name="graficoTaxa" />
+            </Grid>
+          </Border>
+        </Grid>
+      </TabItem>
+
+      <!-- ======================= ABA DE CONFIGURAÇÃO ======================= -->
+      <TabItem Header="Configuração">
+        <ScrollViewer>
+          <StackPanel Margin="0,6,0,6" MaxWidth="980" HorizontalAlignment="Left">
+
+            <Border Classes="grupo" x:Name="painelZonas">
+              <StackPanel>
+                <TextBlock Classes="titulo" Text="Macrozonas (Tabela 2.3.8)" />
+                <DataGrid x:Name="gridZonas" AutoGenerateColumns="False" GridLinesVisibility="All"
+                          CanUserSortColumns="False" CanUserReorderColumns="False"
+                          BorderBrush="#B5B5B5" BorderThickness="1" Height="250">
+                  <DataGrid.Columns>
+                    <DataGridTextColumn Header="Código" Binding="{Binding Codigo}" Width="160" />
+                    <DataGridTextColumn Header="Nome exibido" Binding="{Binding Nome}" Width="170" />
+                    <DataGridTextColumn Header="Latitude" Binding="{Binding Lat}" Width="110" />
+                    <DataGridTextColumn Header="Longitude" Binding="{Binding Lon}" Width="110" />
+                    <DataGridTextColumn Header="ID inicial" Binding="{Binding IdIni}" Width="110" />
+                    <DataGridTextColumn Header="ID final" Binding="{Binding IdFim}" Width="110" />
+                    <DataGridTextColumn Header="U_z" Binding="{Binding TotalUnidades, Mode=OneWay}" IsReadOnly="True" Width="*" />
+                  </DataGrid.Columns>
+                </DataGrid>
+                <TextBlock Classes="dica" Margin="0,6,0,0"
+                           Text="As alterações valem para o próximo lote. Use ponto como separador decimal se o campo não aceitar vírgula." />
+              </StackPanel>
+            </Border>
+
+            <Border Classes="grupo" x:Name="painelJitter">
+              <StackPanel>
+                <TextBlock Classes="titulo" Text="Jitter espacial (Equações 2 e 3)" />
+                <Grid Classes="linha" ColumnDefinitions="220,200">
+                  <TextBlock Classes="rotulo" Text="Amplitude Δ (graus):" />
+                  <NumericUpDown Grid.Column="1" x:Name="nudJitter" Minimum="0" Maximum="1"
+                                 Increment="0.0005" Value="0.002" FormatString="0.0000" />
+                </Grid>
+                <Grid Classes="linha" ColumnDefinitions="220,200">
+                  <TextBlock Classes="rotulo" Text="Amplitude falhas isoladas (graus):" />
+                  <NumericUpDown Grid.Column="1" x:Name="nudJitterIso" Minimum="0" Maximum="1"
+                                 Increment="0.005" Value="0.02" FormatString="0.000" />
+                </Grid>
+              </StackPanel>
+            </Border>
+
+            <Border Classes="grupo">
+              <StackPanel>
+                <TextBlock Classes="titulo" Text="Arquivo config.json" />
+                <TextBlock x:Name="txtArquivoConfig" Classes="dica" Margin="0,0,0,8" />
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                  <Button x:Name="btnSalvarConfig" Content="Salvar config.json" Click="BtnSalvarConfig_Click" />
+                  <Button x:Name="btnRecarregarConfig" Content="Recarregar do arquivo" Click="BtnRecarregarConfig_Click" />
+                </StackPanel>
+                <TextBlock Classes="dica" Margin="0,8,0,0"
+                           Text="Salvar grava destino, lote, jitter e zonas. As seções das regras do Motor 5a no mesmo arquivo são preservadas." />
+              </StackPanel>
+            </Border>
+
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
+
+    </TabControl>
+  </DockPanel>
+</Window>

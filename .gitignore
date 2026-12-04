@@ -1,0 +1,16 @@
+# Publica só o código dos dois programas e o documento do projeto
+/*
+!/.gitignore
+!/README.md
+!/Motor5a/
+!/Gerador5b/
+!/docs/
+
+bin/
+obj/
+logs/
+*.orig
+*.user
+.vs/
+.vscode/
+.idea/

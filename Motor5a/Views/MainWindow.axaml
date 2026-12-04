@@ -1,0 +1,317 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:sp="clr-namespace:ScottPlot.Avalonia;assembly=ScottPlot.Avalonia"
+        mc:Ignorable="d" d:DesignWidth="1280" d:DesignHeight="840"
+        x:Class="Motor5a.Views.MainWindow"
+        Title="Motor CEP - Módulo 5a"
+        Width="1280" Height="860" MinWidth="1040" MinHeight="680"
+        WindowStartupLocation="CenterScreen">
+
+  <!-- Mesmo visual do Gerador 5b: Border com título no papel do GroupBox do WinForms. -->
+  <Window.Styles>
+    <Style Selector="Border.grupo">
+      <Setter Property="BorderBrush" Value="#B5B5B5" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="4" />
+      <Setter Property="Padding" Value="10" />
+      <Setter Property="Margin" Value="0,0,0,8" />
+    </Style>
+    <Style Selector="TextBlock.titulo">
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Margin" Value="0,0,0,8" />
+    </Style>
+    <Style Selector="TextBlock.rotulo">
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="TextBlock.dica">
+      <Setter Property="Foreground" Value="#666666" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <Style Selector="Grid.linha">
+      <Setter Property="Margin" Value="0,0,0,6" />
+    </Style>
+    <Style Selector="NumericUpDown">
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+    </Style>
+    <Style Selector="Border.indicador">
+      <Setter Property="Background" Value="#F3F5F8" />
+      <Setter Property="CornerRadius" Value="4" />
+      <Setter Property="Padding" Value="10,6" />
+      <Setter Property="Margin" Value="0,0,6,6" />
+    </Style>
+    <Style Selector="TextBlock.valor">
+      <Setter Property="FontSize" Value="20" />
+      <Setter Property="FontWeight" Value="Bold" />
+    </Style>
+  </Window.Styles>
+
+  <DockPanel>
+
+    <!-- Barra de status -->
+    <Border DockPanel.Dock="Bottom" Background="#ECEFF3" BorderBrush="#C8CCD2" BorderThickness="0,1,0,0" Padding="10,5">
+      <DockPanel>
+        <TextBlock x:Name="txtStatus" DockPanel.Dock="Right" FontFamily="monospace" />
+        <TextBlock x:Name="txtMensagem" TextTrimming="CharacterEllipsis" Margin="0,0,16,0" />
+      </DockPanel>
+    </Border>
+
+    <TabControl Margin="6,2,6,0">
+
+      <!-- ======================= ABA PRINCIPAL ======================= -->
+      <TabItem Header="Motor CEP">
+        <Grid ColumnDefinitions="390,*" Margin="0,6,0,6">
+
+          <ScrollViewer Grid.Column="0" Padding="0,0,10,0">
+            <StackPanel>
+
+              <Border Classes="grupo">
+                <StackPanel>
+                  <TextBlock Classes="titulo" Text="Recepção da telemetria (Gerador 5b)" />
+                  <StackPanel x:Name="painelRecepcao">
+                    <Grid Classes="linha" ColumnDefinitions="170,*">
+                      <TextBlock Classes="rotulo" Text="Porta de escuta UDP:" />
+                      <NumericUpDown Grid.Column="1" x:Name="nudPortaEscuta" Minimum="1" Maximum="65535"
+                                     Increment="1" Value="5005" FormatString="0" />
+                    </Grid>
+                    <Grid Classes="linha" ColumnDefinitions="170,*">
+                      <TextBlock Classes="rotulo" Text="Buffer do socket (bytes):" />
+                      <NumericUpDown Grid.Column="1" x:Name="nudBuffer" Minimum="65536" Maximum="1073741824"
+                                     Increment="1048576" Value="8388608" FormatString="N0" />
+                    </Grid>
+                    <Grid Classes="linha" ColumnDefinitions="170,*">
+                      <TextBlock Classes="rotulo" Text="Tentativas de bind:" />
+                      <NumericUpDown Grid.Column="1" x:Name="nudTentativas" Minimum="1" Maximum="50"
+                                     Increment="1" Value="5" FormatString="0" />
+                    </Grid>
+                  </StackPanel>
+
+                  <Grid ColumnDefinitions="*,10,*" Margin="0,4,0,6">
+                    <Button Grid.Column="0" x:Name="btnIniciar" Content="Iniciar Motor" Height="36"
+                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                            Click="BtnIniciar_Click" />
+                    <Button Grid.Column="2" x:Name="btnParar" Content="Parar Motor" Height="36"
+                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                            Click="BtnParar_Click" />
+                  </Grid>
+                  <TextBlock x:Name="txtEstadoMotor" FontWeight="SemiBold" Text="Estado: parado" />
+                  <TextBlock x:Name="txtBufferEfetivo" Classes="dica" Margin="0,2,0,0" />
+                </StackPanel>
+              </Border>
+
+              <Border Classes="grupo">
+                <StackPanel>
+                  <TextBlock Classes="titulo" Text="Destino dos alarmes (Módulo 3)" />
+                  <Grid Classes="linha" ColumnDefinitions="170,*">
+                    <TextBlock Classes="rotulo" Text="IP do Módulo 3:" />
+                    <TextBox Grid.Column="1" x:Name="txtIpM3" Text="127.0.0.1" />
+                  </Grid>
+                  <Grid Classes="linha" ColumnDefinitions="170,*">
+                    <TextBlock Classes="rotulo" Text="Porta UDP:" />
+                    <NumericUpDown Grid.Column="1" x:Name="nudPortaM3" Minimum="1" Maximum="65535"
+                                   Increment="1" Value="333" FormatString="0" />
+                  </Grid>
+                  <Button x:Name="btnAplicarDestino" Content="Aplicar destino" HorizontalAlignment="Stretch"
+                          HorizontalContentAlignment="Center" Click="BtnAplicarDestino_Click" />
+                  <TextBlock Classes="dica" Margin="0,6,0,0"
+                             Text="Pode ser trocado com o motor rodando: o próximo alarme já sai para o novo destino." />
+                </StackPanel>
+              </Border>
+
+              <Border Classes="grupo">
+                <StackPanel>
+                  <TextBlock Classes="titulo" Text="Regra 1 - volume / área (DBSCAN)" />
+                  <Grid Classes="linha" ColumnDefinitions="170,*">
+                    <TextBlock Classes="rotulo" Text="Janela T (s):" />
+                    <NumericUpDown Grid.Column="1" x:Name="nudT" Minimum="1" Maximum="600"
+                                   Increment="1" Value="10" FormatString="0.#" ValueChanged="Limiar_ValueChanged" />
+                  </Grid>
+                  <Grid Classes="linha" ColumnDefinitions="170,*">
+                    <TextBlock Classes="rotulo" Text="p_limiar (%):" />
+                    <NumericUpDown Grid.Column="1" x:Name="nudPLimiar" Minimum="1.0" Maximum="1.5"
+                                   Increment="0.1" Value="1.0" FormatString="0.0#" ValueChanged="Limiar_ValueChanged" />
+                  </Grid>
+                  <Grid Classes="linha" ColumnDefinitions="170,*">
+                    <TextBlock Classes="rotulo" Text="N_piso (pacotes):" />
+                    <NumericUpDown Grid.Column="1" x:Name="nudNPiso" Minimum="1" Maximum="100000"
+                                   Increment="1" Value="20" FormatString="0" ValueChanged="Limiar_ValueChanged" />
+                  </Grid>
+                  <Grid Classes="linha" ColumnDefinitions="170,*">
+                    <TextBlock Classes="rotulo" Text="eps (graus):" />
+                    <NumericUpDown Grid.Column="1" x:Name="nudEps" Minimum="0.0001" Maximum="1"
+                                   Increment="0.001" Value="0.005" FormatString="0.0000" ValueChanged="Limiar_ValueChanged" />
+                  </Grid>
+                  <Grid ColumnDefinitions="170,*">
+                    <TextBlock Classes="rotulo" Text="minPts:" />
+                    <NumericUpDown Grid.Column="1" x:Name="nudMinPts" Minimum="1" Maximum="10000"
+                                   Increment="1" Value="5" FormatString="0" ValueChanged="Limiar_ValueChanged" />
+                  </Grid>
+                </StackPanel>
+              </Border>
+
+              <Border Classes="grupo">
+                <StackPanel>
+                  <TextBlock Classes="titulo" Text="Regra 2 - oscilação por consumidor" />
+                  <Grid Classes="linha" ColumnDefinitions="170,*">
+                    <TextBlock Classes="rotulo" Text="Janela T_osc (s):" />
+                    <NumericUpDown Grid.Column="1" x:Name="nudTOsc" Minimum="1" Maximum="86400"
+                                   Increment="10" Value="300" FormatString="0" ValueChanged="Limiar_ValueChanged" />
+                  </Grid>
+                  <Grid ColumnDefinitions="170,*">
+                    <TextBlock Classes="rotulo" Text="K_quedas (ciclos):" />
+                    <NumericUpDown Grid.Column="1" x:Name="nudKQuedas" Minimum="1" Maximum="1000"
+                                   Increment="1" Value="3" FormatString="0" ValueChanged="Limiar_ValueChanged" />
+                  </Grid>
+                  <TextBlock Classes="dica" Margin="0,6,0,0"
+                             Text="Os limiares das duas regras valem na hora, sem reiniciar o motor." />
+                </StackPanel>
+              </Border>
+
+              <Border Classes="grupo">
+                <StackPanel>
+                  <TextBlock Classes="titulo" Text="Teste de independência das threads (REQ-5.5)" />
+                  <Grid Classes="linha" ColumnDefinitions="170,*">
+                    <TextBlock Classes="rotulo" Text="Bloquear Regra 2 por (s):" />
+                    <NumericUpDown Grid.Column="1" x:Name="nudBloqueio" Minimum="1" Maximum="30"
+                                   Increment="1" Value="5" FormatString="0" />
+                  </Grid>
+                  <Button x:Name="btnBloquear" Content="Bloquear thread da Regra 2" HorizontalAlignment="Stretch"
+                          HorizontalContentAlignment="Center" Click="BtnBloquear_Click" />
+                  <TextBlock Classes="dica" Margin="0,6,0,0"
+                             Text="A Regra 2 para de ler a fila; a taxa da rede e da Regra 1 no gráfico deve continuar igual." />
+                </StackPanel>
+              </Border>
+
+              <Border Classes="grupo">
+                <StackPanel>
+                  <TextBlock Classes="titulo" Text="Arquivo config.json" />
+                  <TextBlock x:Name="txtArquivoConfig" Classes="dica" Margin="0,0,0,8" />
+                  <StackPanel Orientation="Horizontal" Spacing="10">
+                    <Button x:Name="btnSalvarConfig" Content="Salvar config.json" Click="BtnSalvarConfig_Click" />
+                    <Button x:Name="btnRecarregarConfig" Content="Recarregar do arquivo" Click="BtnRecarregarConfig_Click" />
+                  </StackPanel>
+                  <TextBlock Classes="dica" Margin="0,8,0,0"
+                             Text="Salvar grava rede e limiares. A seção do gerador (zonas, jitter, lote) é preservada." />
+                </StackPanel>
+              </Border>
+
+            </StackPanel>
+          </ScrollViewer>
+
+          <!-- Monitoramento -->
+          <Border Grid.Column="1" Classes="grupo" Margin="0">
+            <Grid RowDefinitions="Auto,Auto,Auto,Auto,*">
+              <TextBlock Classes="titulo" Text="Monitoramento do processamento" />
+
+              <UniformGrid Grid.Row="1" Columns="4">
+                <Border Classes="indicador">
+                  <StackPanel>
+                    <TextBlock Text="Recebidos (válidos)" Classes="dica" />
+                    <TextBlock x:Name="txtRecebidos" Classes="valor" Text="0" />
+                  </StackPanel>
+                </Border>
+                <Border Classes="indicador">
+                  <StackPanel>
+                    <TextBlock Text="Taxa de recepção (pacotes/s)" Classes="dica" />
+                    <TextBlock x:Name="txtTaxaRede" Classes="valor" Text="0" />
+                  </StackPanel>
+                </Border>
+                <Border Classes="indicador">
+                  <StackPanel>
+                    <TextBlock Text="Rejeitados (fora do schema)" Classes="dica" />
+                    <TextBlock x:Name="txtRejeitados" Classes="valor" Text="0" />
+                  </StackPanel>
+                </Border>
+                <Border Classes="indicador" Margin="0,0,0,6">
+                  <StackPanel>
+                    <TextBlock Text="Perda no socket (kernel)" Classes="dica" />
+                    <TextBlock x:Name="txtPerdaSocket" Classes="valor" Text="-" />
+                  </StackPanel>
+                </Border>
+              </UniformGrid>
+
+              <UniformGrid Grid.Row="2" Columns="4" Margin="0,0,0,8">
+                <Border Classes="indicador">
+                  <StackPanel>
+                    <TextBlock Text="Regra 1 (pacotes/s)" Classes="dica" />
+                    <TextBlock x:Name="txtTaxaR1" Classes="valor" Text="0" />
+                  </StackPanel>
+                </Border>
+                <Border Classes="indicador">
+                  <StackPanel>
+                    <TextBlock Text="Regra 2 (pacotes/s)" Classes="dica" />
+                    <TextBlock x:Name="txtTaxaR2" Classes="valor" Text="0" />
+                  </StackPanel>
+                </Border>
+                <Border Classes="indicador">
+                  <StackPanel>
+                    <TextBlock Text="Na fila (R1 / R2)" Classes="dica" />
+                    <TextBlock x:Name="txtPendentes" Classes="valor" Text="0 / 0" />
+                  </StackPanel>
+                </Border>
+                <Border Classes="indicador" Margin="0,0,0,6">
+                  <StackPanel>
+                    <TextBlock Text="Descartes na fila (R1 / R2)" Classes="dica" />
+                    <TextBlock x:Name="txtDescartesFila" Classes="valor" Text="0 / 0" />
+                  </StackPanel>
+                </Border>
+              </UniformGrid>
+
+              <DataGrid Grid.Row="3" x:Name="gridZonas" AutoGenerateColumns="False" IsReadOnly="True"
+                        GridLinesVisibility="All" CanUserSortColumns="False" CanUserReorderColumns="False"
+                        BorderBrush="#B5B5B5" BorderThickness="1" Height="232" Margin="0,0,0,8">
+                <DataGrid.Columns>
+                  <DataGridTextColumn Header="Zona" Binding="{Binding Codigo}" Width="140" />
+                  <DataGridTextColumn Header="Nome" Binding="{Binding Nome}" Width="150" />
+                  <DataGridTextColumn Header="U_z" Binding="{Binding Unidades, StringFormat={}{0:N0}}" Width="80" />
+                  <DataGridTextColumn Header="N_lim" Binding="{Binding NLim, StringFormat={}{0:N0}}" Width="70" />
+                  <DataGridTextColumn Header="Faltas em T" Binding="{Binding Recentes, StringFormat={}{0:N0}}" Width="100" />
+                  <DataGridTextColumn Header="Casas em falta" Binding="{Binding Volume, StringFormat={}{0:N0}}" Width="110" />
+                  <DataGridTextColumn Header="Maior cluster" Binding="{Binding MaiorCluster, StringFormat={}{0:N0}}" Width="110" />
+                  <DataGridTextColumn Header="Estado" Binding="{Binding Estado}" Width="150" />
+                  <DataGridTextColumn Header="Casas no evento" Binding="{Binding CasasEvento, StringFormat={}{0:N0}}" Width="*" />
+                </DataGrid.Columns>
+              </DataGrid>
+
+              <sp:AvaPlot Grid.Row="4" x:Name="graficoTaxa" />
+            </Grid>
+          </Border>
+        </Grid>
+      </TabItem>
+
+      <!-- ======================= ABA DE ALARMES ======================= -->
+      <TabItem Header="Alarmes enviados">
+        <Grid RowDefinitions="Auto,*,Auto,160" Margin="0,6,0,6">
+          <TextBlock x:Name="txtResumoAlarmes" Classes="dica" Margin="0,0,0,6"
+                     Text="Cada alarme sai em rajada de 3 datagramas idênticos para o Módulo 3." />
+          <DataGrid Grid.Row="1" x:Name="gridAlarmes" AutoGenerateColumns="False" IsReadOnly="True"
+                    GridLinesVisibility="All" CanUserSortColumns="False" SelectionMode="Single"
+                    BorderBrush="#B5B5B5" BorderThickness="1" SelectionChanged="GridAlarmes_SelectionChanged">
+            <DataGrid.Columns>
+              <DataGridTextColumn Header="id_alarme" Binding="{Binding IdAlarme}" Width="90" />
+              <DataGridTextColumn Header="Hora" Binding="{Binding HorarioTexto}" Width="90" />
+              <DataGridTextColumn Header="URI" Binding="{Binding Uri}" Width="70" />
+              <DataGridTextColumn Header="Regra" Binding="{Binding Regra}" Width="170" />
+              <DataGridTextColumn Header="Código" Binding="{Binding CodigoEvento}" Width="70" />
+              <DataGridTextColumn Header="Descrição" Binding="{Binding Descricao}" Width="*" />
+              <DataGridTextColumn Header="Destino" Binding="{Binding Destino}" Width="150" />
+              <DataGridTextColumn Header="Cópias" Binding="{Binding CopiasEnviadas}" Width="70" />
+            </DataGrid.Columns>
+          </DataGrid>
+          <TextBlock Grid.Row="2" Classes="titulo" Margin="0,8,0,4" Text="JSON do alarme selecionado" />
+          <TextBox Grid.Row="3" x:Name="txtJsonAlarme" IsReadOnly="True" TextWrapping="Wrap"
+                   FontFamily="monospace" AcceptsReturn="True" />
+        </Grid>
+      </TabItem>
+
+      <!-- ======================= ABA DE LOG ======================= -->
+      <TabItem Header="Log">
+        <TextBox x:Name="txtLog" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap"
+                 FontFamily="monospace" Margin="0,6,0,6" />
+      </TabItem>
+
+    </TabControl>
+  </DockPanel>
+</Window>

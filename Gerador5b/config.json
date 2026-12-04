@@ -1,0 +1,36 @@
+{
+  "rede": {
+    "ip_motor_5a": "127.0.0.1",
+    "porta_escuta_motor_5a": 5005,
+    "ip_modulo_3": "192.168.0.30",
+    "porta_destino_modulo_3": 333,
+    "socket_buffer_recepcao_bytes": 8388608,
+    "tentativas_bind": 5
+  },
+  "regra_1": {
+    "T_s": 10, "p_limiar": 0.010, "N_piso": 20,
+    "eps": 0.005, "minPts": 5
+  },
+  "regra_2": { "T_osc_s": 300, "K_quedas": 3 },
+  "gerador": {
+    "taxa_nominal_pps": 30000,
+    "taxa_estresse_pps": 50000,
+    "jitter_graus": 0.002,
+    "jitter_isolado_graus": 0.02,
+    "lote": { "total": 300000, "mesma_area": 1000, "isolados": 0 },
+    "zonas": [
+      { "codigo": "ZONA_CENTRO", "nome": "Centro Urbano", "lat": -18.9186, "lon": -48.2772,
+        "id_ini": 1, "id_fim": 50000 },
+      { "codigo": "ZONA_SUDOESTE", "nome": "Sudoeste", "lat": -18.9350, "lon": -48.2950,
+        "id_ini": 50001, "id_fim": 100000 },
+      { "codigo": "ZONA_LESTE", "nome": "Santa Mônica", "lat": -18.9050, "lon": -48.2500,
+        "id_ini": 100001, "id_fim": 150000 },
+      { "codigo": "ZONA_NORTE", "nome": "Distrito Industrial", "lat": -18.9000, "lon": -48.2800,
+        "id_ini": 150001, "id_fim": 200000 },
+      { "codigo": "ZONA_SUL", "nome": "Sul", "lat": -18.9500, "lon": -48.2700,
+        "id_ini": 200001, "id_fim": 250000 },
+      { "codigo": "ZONA_OESTE", "nome": "Oeste", "lat": -18.9200, "lon": -48.3100,
+        "id_ini": 250001, "id_fim": 300000 }
+    ]
+  }
+}
