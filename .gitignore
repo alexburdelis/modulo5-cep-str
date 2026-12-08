@@ -6,6 +6,7 @@
 /codigo/*
 !/codigo/Motor5a/
 !/codigo/Gerador5b/
+!/codigo/Motor5a.Testes/
 !/docs/
 
 bin/
