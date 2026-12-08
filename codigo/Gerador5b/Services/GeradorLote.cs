@@ -4,25 +4,17 @@ using Gerador5b.Models;
 namespace Gerador5b.Services;
 
 /// <summary>
-/// Thread de trabalho que emite o lote (seção 2.3.4.4 do TR-05).
+/// Thread que manda o lote. Cada ciclo envia Total pacotes na taxa escolhida.
+/// Cada zona pode ter um evento, com falhas na mesma área (jitter em volta do centro) e falhas
+/// isoladas (bem espalhadas, pro DBSCAN tratar como ruído). O resto do ciclo é telemetria
+/// normal (código 0). As falhas vão espalhadas ao longo do ciclo, não todas no começo.
 ///
-/// Cada ciclo manda Total pacotes, na taxa escolhida. Para cada evento ativo (no máximo um
-/// por zona) há dois grupos:
-///   (i)   mesma área: falhas com jitter ±Δ em torno do centro escolhido;
-///   (ii)  falhas isoladas: falhas espalhadas a ±Δ_iso, que o DBSCAN deve tratar como ruído;
-/// e o resto do ciclo é
-///   (iii) telemetria normal (código 0) das demais unidades, cada uma na sua zona.
-/// As falhas de todos os eventos são distribuídas por igual ao longo do ciclo, e não todas no começo.
+/// Os IDs são varridos sempre na mesma ordem, então cada casa mantém o mesmo código de um
+/// ciclo pro outro e a Regra 2 não vê queda falsa.
 ///
-/// Os IDs são varridos em sequência: (i) pega os primeiros IDs da zona do evento, (ii) os
-/// seguintes, e (iii) percorre todas as zonas pulando esses. Como todo ciclo repete a mesma
-/// sequência, cada ID mantém o mesmo codigo_evento entre ciclos e a Regra 2 não vê transições falsas.
-///
-/// Os eventos podem ser criados, alterados e apagados com o lote rodando (AplicarEvento e
-/// ApagarEvento). A thread percebe a troca no pacote seguinte, encerra o ciclo corrente e começa
-/// um novo com a composição nova, sem pausa na emissão. Apagar o evento de uma zona faz a
-/// varredura mandar código 0 para as casas dela que estavam em falta, que é o restabelecimento
-/// visto pelo Motor 5a; os eventos das outras zonas continuam.
+/// Dá pra aplicar ou apagar evento com o lote rodando: a thread percebe no pacote seguinte e
+/// começa um ciclo novo sem parar de mandar. Apagando o evento de uma zona, as casas dela
+/// voltam a mandar código 0, que é o restabelecimento que o 5a vê.
 /// </summary>
 
 public sealed class GeradorLote
@@ -35,9 +27,8 @@ public sealed class GeradorLote
     private volatile int taxa;
     private volatile bool manterEvento;
 
-    // Eventos ativos (no máximo um por zona) e a zona por onde a varredura começa, que é a
-    // última zona alterada. A UI troca o objeto inteiro (imutável); a thread de envio compara
-    // a referência para saber se houve mudança.
+    // Eventos ativos (um por zona) e a zona onde a varredura começa (a última alterada).
+    // A UI troca o objeto inteiro e a thread de envio só compara a referência pra ver se mudou.
     private sealed record Composicao(EventoLote[] Eventos, int ZonaInicial);
     private volatile Composicao composicao;
 
@@ -59,13 +50,13 @@ public sealed class GeradorLote
     public IReadOnlyList<EventoLote> Eventos => composicao.Eventos;
 
     /// <summary>
-    /// Chamado pela UI Thread: cria ou substitui o evento da zona do "novo" (as outras zonas
-    /// não mudam). Um evento sem falhas equivale a apagar o da zona. Vale a partir do próximo pacote.
+    /// Chamado pela UI: cria ou troca o evento da zona (as outras não mudam).
+    /// Evento sem falhas é o mesmo que apagar. Vale a partir do próximo pacote.
     /// </summary>
     public void AplicarEvento(EventoLote novo)
     {
-        // O lock só serializa cliques da UI. A thread de envio não entra aqui: ela apenas
-        // compara a referência de "composicao" a cada pacote e nunca espera por ele.
+        // esse lock é só pra cliques da UI; a thread de envio nunca entra aqui, ela só
+        // compara a referência de "composicao" a cada pacote
         lock (travaEventos)
         {
             var lista = composicao.Eventos.Where(e => e.IndiceZona != novo.IndiceZona).ToList();
@@ -74,7 +65,7 @@ public sealed class GeradorLote
         }
     }
 
-    /// <summary>Chamado pela UI Thread: remove o evento da zona (restabelecimento dela).</summary>
+    /// <summary>Chamado pela UI: tira o evento da zona (restabelecimento dela).</summary>
     public void ApagarEvento(int indiceZona)
     {
         lock (travaEventos)
@@ -101,7 +92,7 @@ public sealed class GeradorLote
     public string? Erro { get; private set; }
 
     /// <summary>
-    /// Sobe a thread de envio. LongRunning faz o TaskScheduler criar uma thread dedicada
+    /// Sobe a thread de envio. Com LongRunning o TaskScheduler cria uma thread só pra ela,
     /// em vez de prender uma do pool por minutos.
     /// </summary>
     public Task Iniciar(CancellationToken token) =>
@@ -190,12 +181,10 @@ public sealed class GeradorLote
     }
 
     /// <summary>
-    /// Monta as falhas do ciclo, de todos os eventos, já na ordem de envio. Cada evento usa os
-    /// primeiros IDs da faixa da sua zona (mesma área, depois isoladas), pulando o ID em teste de
-    /// oscilação. Para espalhar cada grupo por igual no ciclo, o item i de um grupo com n itens
-    /// recebe a posição (i + 0,5) / n, e a lista é ordenada por essa posição. O total de falhas
-    /// é limitado ao tamanho do ciclo.
-    /// ultimoReservado[z] é o maior ID usado como falha na zona z (IdIni - 1 se nenhum).
+    /// Monta a lista de falhas do ciclo, já na ordem de envio. Cada evento usa os primeiros IDs da
+    /// zona (mesma área e depois isoladas), pulando o ID da oscilação. Pra espalhar no ciclo, o item i
+    /// de um grupo de n fica na posição (i + 0,5)/n e a lista é ordenada por isso.
+    /// ultimoReservado[z] = maior ID usado como falha na zona z (IdIni - 1 se nenhum).
     /// </summary>
     private Falha[] MontarFalhas(EventoLote[] evs, out int[] ultimoReservado)
     {
@@ -238,11 +227,10 @@ public sealed class GeradorLote
     }
 
     /// <summary>
-    /// Segura a thread até chegar a vez do próximo pacote.
-    /// Em vez de dormir entre cada pacote (33 µs a 30 mil/s, muito abaixo da resolução do
-    /// Thread.Sleep), calcula quantos pacotes já deveriam ter saído desde o início e manda
-    /// a diferença; quando está adiantada, dorme 1 ms. O resultado são rajadas curtas de
-    /// algumas dezenas de pacotes por milissegundo, com a média exata na taxa pedida.
+    /// Segura a thread até a vez do próximo pacote. A 30 mil/s o intervalo é ~33 us, bem menor do
+    /// que o Thread.Sleep consegue, então em vez de dormir entre pacotes calcula quantos já deviam
+    /// ter saído e manda a diferença; se estiver adiantado, dorme 1 ms. Sai em rajadinhas, mas a
+    /// média fica na taxa pedida.
     /// </summary>
     private sealed class ControleRitmo
     {
@@ -304,9 +292,8 @@ public sealed class GeradorLote
     }
 
     /// <summary>
-    /// Cursor sobre todas as faixas de ID, zona por zona, pulando os IDs reservados para
-    /// as falhas e o ID em teste. Começa pela última zona alterada; assim, ao apagar um
-    /// evento, as casas que estavam em falta recebem o código 0 logo no início do ciclo.
+    /// Percorre as faixas de ID zona por zona, pulando os IDs de falha e o ID em teste.
+    /// Começa pela última zona alterada, assim as casas de um evento apagado recebem o 0 logo.
     /// Se o lote for maior que a cidade, dá a volta.
     /// </summary>
     private sealed class VarreduraIds

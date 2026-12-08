@@ -4,13 +4,10 @@ using Motor5a.Models;
 namespace Motor5a.Services;
 
 /// <summary>
-/// Thread da Regra 2, detecção de oscilação/intermitência por consumidor (REQ-5.4, estado E4b).
-///
-/// Para cada id_consumidor guarda o último codigo_evento (0 ou 1) e os instantes dos ciclos
-/// efetivos 1 → 0 dentro de T_osc. Só a passagem de falta (1) para normal (0) fecha um ciclo;
-/// pacotes 1 repetidos de uma mesma falta contínua não contam, e os códigos 2 e 3 são ignorados.
-/// Com K_quedas ciclos na janela, emite um único 105/2 e zera a lista. Os ciclos seguintes,
-/// dentro de T_osc a partir do alerta, não geram novo alerta (seção 2.1.4).
+/// Thread da Regra 2 (REQ-5.4, estado E4b): consumidor que cai e volta várias vezes.
+/// Pra cada id guarda o último código (0 ou 1) e a hora de cada ciclo 1 -> 0 dentro de T_osc.
+/// Falta repetida não conta e 2/3 são ignorados. Com K_quedas ciclos manda um 105/2 só,
+/// e não alerta de novo esse consumidor até passar T_osc.
 /// </summary>
 public sealed class Regra2Oscilacao
 {
@@ -21,13 +18,12 @@ public sealed class Regra2Oscilacao
     private readonly LeitorFila leitor;
     private readonly DespachanteAlarmes despachante;
 
-    // Só os consumidores que já mandaram falta entram aqui; os 300 mil em operação normal
-    // custam só uma busca no dicionário por pacote.
+    // só entra aqui quem já mandou falta; os outros 300 mil custam uma busca no dicionário
     private readonly Dictionary<int, EstadoConsumidor> consumidores = new();
 
     private volatile ParametrosRegra2 parametros;
     private long processados;
-    private long bloqueadoAte;     // teste do REQ-5.5 (Stopwatch ticks)
+    private long bloqueadoAte;     // pro teste do REQ-5.5 (em ticks do Stopwatch)
     private long proximaLimpeza;
     private int emFalta;
     private int monitorados;
@@ -54,9 +50,8 @@ public sealed class Regra2Oscilacao
     public string? Erro { get; private set; }
 
     /// <summary>
-    /// Teste do REQ-5.5: suspende o processamento desta thread por um tempo, como se ela
-    /// estivesse presa num cálculo longo. A rede e a Regra 1 devem seguir na mesma taxa;
-    /// os pacotes ficam acumulados no cursor da Regra 2 na fila.
+    /// Teste do REQ-5.5: trava essa thread por um tempo, como se estivesse num cálculo longo.
+    /// A rede e a Regra 1 têm que seguir na mesma taxa; os pacotes vão acumulando no cursor dela.
     /// </summary>
     public void Bloquear(TimeSpan duracao) =>
         Interlocked.Exchange(ref bloqueadoAte, Stopwatch.GetTimestamp() + (long)(duracao.TotalSeconds * Freq));
@@ -117,7 +112,7 @@ public sealed class Regra2Oscilacao
             return;
         }
 
-        // codigo 0: só fecha um ciclo se o último estado era falta (transição 1 -> 0)
+        // código 0: só fecha ciclo se antes estava em falta (1 -> 0)
         if (c.Ultimo != 1) return;
         c.Ultimo = 0;
         Interlocked.Decrement(ref emFalta);
@@ -127,14 +122,14 @@ public sealed class Regra2Oscilacao
         long agora = t.Chegada;
 
         if (agora < c.InibidoAte)
-            return; // já alertado nesta janela: ciclo não gera novo alerta
+            return; // já alertou nessa janela, não manda de novo
 
-        // Guarda o instante do ciclo e descarta os que já saíram da janela T_osc.
+        // guarda a hora do ciclo e tira os que já saíram da janela
         c.Ciclos.Enqueue(agora);
         while (c.Ciclos.Count > 0 && c.Ciclos.Peek() < agora - janela)
             c.Ciclos.Dequeue();
 
-        // K_quedas ciclos dentro da janela: um único 105/2, depois zera e inibe por T_osc.
+        // chegou em K_quedas: manda um 105/2, zera e fica inibido por T_osc
         if (c.Ciclos.Count >= p.KQuedas)
         {
             despachante.EmitirOscilacao(t.IdConsumidor, c.Ciclos.Count);
@@ -143,7 +138,7 @@ public sealed class Regra2Oscilacao
         }
     }
 
-    /// <summary>Remove consumidores normalizados, sem ciclos recentes e fora do período de inibição.</summary>
+    /// <summary>Limpa quem já normalizou, não tem ciclo recente e não está inibido.</summary>
     private void Limpar(long agora)
     {
         long janela = (long)(parametros.JanelaSegundos * Freq);

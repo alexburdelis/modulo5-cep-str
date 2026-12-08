@@ -73,9 +73,7 @@ public partial class MainWindow : Window
         AtualizarBotoes();
     }
 
-    // ------------------------------------------------------------------
-    //  Configuração
-    // ------------------------------------------------------------------
+    // ---- Configuração ----
 
     private void AplicarConfiguracaoNaTela()
     {
@@ -136,9 +134,7 @@ public partial class MainWindow : Window
         Mensagem(msg);
     }
 
-    // ------------------------------------------------------------------
-    //  Seleção de zona
-    // ------------------------------------------------------------------
+    // ---- Seleção de zona ----
 
     private void CmbZona_SelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
@@ -169,13 +165,9 @@ public partial class MainWindow : Window
             : $"IDs {zonaSelecionada.IdIni:N0} a {zonaSelecionada.IdFim:N0}  ·  U_z = {zonaSelecionada.TotalUnidades:N0} unidades";
     }
 
-    // ------------------------------------------------------------------
-    //  Lote
-    // ------------------------------------------------------------------
+    // ---- Lote ----
 
-//@
-//
-    private void BtnIniciar_Click(object? sender, RoutedEventArgs e) 
+    private void BtnIniciar_Click(object? sender, RoutedEventArgs e)
     {
         // Evita iniciar outro lote enquanto o envio atual ainda está ativo.
         if (tarefaLote is not null) return;
@@ -335,9 +327,7 @@ public partial class MainWindow : Window
         AtualizarBotoes();
     }
 
-    // ------------------------------------------------------------------
-    //  Oscilação (Regra 2)
-    // ------------------------------------------------------------------
+    // ---- Oscilação (Regra 2) ----
 
     private void BtnInjetar_Click(object? sender, RoutedEventArgs e)
     {
@@ -392,9 +382,7 @@ public partial class MainWindow : Window
         AtualizarBotoes();
     }
 
-    // ------------------------------------------------------------------
-    //  Atualização periódica da tela (UI Thread)
-    // ------------------------------------------------------------------
+    // ---- Atualização periódica da tela (UI Thread) ----
 
     // Roda a cada 200 ms na UI Thread. A tela só lê os contadores que as threads de envio
     // atualizam; nenhuma thread de envio mexe nos controles.
@@ -478,9 +466,7 @@ public partial class MainWindow : Window
         graficoTaxa.Refresh();
     }
 
-    // ------------------------------------------------------------------
-    //  Utilitários
-    // ------------------------------------------------------------------
+    // ---- Utilitários ----
 
     private void AtualizarBotoes()
     {

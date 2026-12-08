@@ -1,6 +1,6 @@
 namespace Motor5a.Models;
 
-/// <summary>Dicionário de codigo_evento e causa_raiz (Tabela 3.1.2 do TR-05).</summary>
+/// <summary>codigo_evento e causa_raiz, como na tabela do TR-05.</summary>
 public enum CodigoEvento
 {
     OperacaoNormal = 0,
@@ -25,17 +25,17 @@ public static class Dicionario
     public const string Regra2 = "REGRA_2_OSCILACAO";
 }
 
-/// <summary>Estados do ciclo de vida do Motor 5a (Figura 2.3.2 e Tabela 2.3.3).</summary>
+/// <summary>Estados do Motor 5a.</summary>
 public enum EstadoMotor
 {
     Parado,         // antes do primeiro Iniciar
     E1_Inicializacao,
     E2_ErroRede,
-    E3_Execucao,    // E3, E4a/E4b e E5 rodam juntos em laço (threads concorrentes)
+    E3_Execucao,    // E3, E4a/E4b e E5 rodam ao mesmo tempo, cada um na sua thread
     E6_Encerrado
 }
 
-/// <summary>Estado de evento de cada zona na Regra 1 (Tabela 2.3.4).</summary>
+/// <summary>Estado de cada zona na Regra 1.</summary>
 public enum EstadoZona
 {
     OPERACAO_NORMAL,
@@ -43,8 +43,8 @@ public enum EstadoZona
 }
 
 /// <summary>
-/// Pacote 105/0 já validado pela thread de rede. É um struct pequeno (sem string)
-/// para a fila não gerar lixo a 50 mil pacotes/s: o codigo_zona vira o índice da zona.
+/// Pacote 105/0 já validado. É struct e sem string (a zona vira um índice) pra fila
+/// não gerar lixo a 50 mil pacotes/s.
 /// </summary>
 public readonly record struct Telemetria(
     int IdConsumidor,
@@ -54,17 +54,17 @@ public readonly record struct Telemetria(
     double Longitude,
     long Chegada); // Stopwatch.GetTimestamp() no momento da recepção
 
-/// <summary>Limiares da Regra 1 (Tabela 2.3.2). Imutável: a IHM troca o objeto inteiro.</summary>
+/// <summary>Limiares da Regra 1. É imutável: a tela troca o objeto inteiro.</summary>
 public sealed record ParametrosRegra1(double JanelaSegundos, double PLimiar, int NPiso, double Eps, int MinPts)
 {
-    /// <summary>Equação 1: N_lim(z) = max(N_piso, ⌈p_limiar · U_z⌉).</summary>
+    /// <summary>Equação 1: N_lim = max(N_piso, teto(p_limiar * U_z)).</summary>
     public int NLim(int unidadesZona)
     {
-        // O arredondamento antes do teto evita que 0.01 * 50000 vire 501 por erro de ponto flutuante.
+        // arredonda antes do teto, senão 0.01 * 50000 vira 501 por erro de ponto flutuante
         double produto = Math.Round(PLimiar * unidadesZona, 9);
         return Math.Max(NPiso, (int)Math.Ceiling(produto));
     }
 }
 
-/// <summary>Limiares da Regra 2 (Tabela 2.3.2).</summary>
+/// <summary>Limiares da Regra 2.</summary>
 public sealed record ParametrosRegra2(double JanelaSegundos, int KQuedas);

@@ -1,24 +1,17 @@
 namespace Motor5a.Services;
 
 /// <summary>
-/// DBSCAN (Ester et al., 1996) sobre pares (latitude, longitude) em graus decimais,
-/// com distância euclidiana e raio eps (seção 2.3.3.1).
-///
-/// O resultado é o mesmo do DBSCAN clássico, mas a busca de vizinhos usa uma grade de células
-/// de lado eps/√2. Duas vantagens:
-///   - qualquer par de pontos na mesma célula está a menos de eps, então uma célula com minPts
-///     pontos ou mais já tem todos os seus pontos como núcleo, sem medir distância nenhuma;
-///   - os vizinhos de um ponto só podem estar nas células a até 2 posições da sua (5 × 5).
-/// Isso importa porque, num apagão, milhares de pontos caem dentro de um único raio eps
-/// (a nuvem do gerador tem lado 0,004° &lt; eps = 0,005°), e o algoritmo ingênuo viraria O(n²).
+/// DBSCAN (Ester et al., 1996) em cima de latitude/longitude, com distância euclidiana em graus.
+/// Pra não virar O(n^2) num apagão grande (milhares de pontos dentro do mesmo raio eps), os pontos
+/// vão pra uma grade de células de lado eps/raiz(2). Dois pontos na mesma célula sempre estão a
+/// menos de eps, então célula com minPts pontos ou mais já é núcleo sem medir distância, e os
+/// vizinhos de um ponto só podem estar nas células em volta (até 2 de distância).
 /// </summary>
 public static class Dbscan
 {
     public const int Ruido = -1;
 
-    /// <summary>
-    /// Agrupa os pontos. Devolve o rótulo de cada ponto (0..nClusters-1, ou -1 para ruído).
-    /// </summary>
+    /// <summary>Devolve o rótulo de cada ponto (0..nClusters-1, ou -1 se for ruído).</summary>
     public static int[] Agrupar(double[] lat, double[] lon, double eps, int minPts, out int nClusters)
     {
         int n = lat.Length;
@@ -30,7 +23,7 @@ public static class Dbscan
         double lado = eps / Math.Sqrt(2.0);
         double eps2 = eps * eps;
 
-        // 1) Distribui os pontos nas células da grade.
+        // coloca cada ponto na sua célula
         var cx = new int[n];
         var cy = new int[n];
         var celulas = new Dictionary<long, Celula>();
@@ -47,7 +40,7 @@ public static class Dbscan
             c.Pontos.Add(i);
         }
 
-        // 2) Pontos núcleo: pelo menos minPts pontos (incluindo ele) a até eps.
+        // núcleo: tem pelo menos minPts pontos a até eps (contando ele mesmo)
         var nucleo = new bool[n];
         for (int i = 0; i < n; i++)
         {
@@ -75,7 +68,7 @@ public static class Dbscan
             foreach (int i in c.Pontos)
                 if (nucleo[i]) c.Nucleos.Add(i);
 
-        // 3) Liga células com núcleos a até eps uma da outra (union-find sobre as células).
+        // junta as células que têm núcleos a até eps uma da outra (union-find)
         var pai = new int[celulas.Count];
         for (int k = 0; k < pai.Length; k++) pai[k] = k;
 
@@ -96,7 +89,7 @@ public static class Dbscan
             }
         }
 
-        // 4) Numera os clusters e rotula os núcleos.
+        // numera os clusters e rotula os núcleos
         var numero = new Dictionary<int, int>();
         foreach (Celula c in celulas.Values)
         {
@@ -111,7 +104,7 @@ public static class Dbscan
         }
         nClusters = numero.Count;
 
-        // 5) Pontos de borda: não são núcleo, mas estão a até eps de algum núcleo.
+        // borda: não é núcleo, mas está a até eps de algum núcleo
         for (int i = 0; i < n; i++)
         {
             if (nucleo[i]) continue;

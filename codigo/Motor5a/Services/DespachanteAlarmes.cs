@@ -9,7 +9,7 @@ using Motor5a.Models;
 
 namespace Motor5a.Services;
 
-/// <summary>Registro de um alarme já despachado, para a tela e o log.</summary>
+/// <summary>Alarme que já foi enviado (vai pra tela e pro log).</summary>
 public sealed record AlarmeEmitido(
     int IdAlarme,
     DateTime Horario,
@@ -32,13 +32,9 @@ public sealed record AlarmeEmitido(
 }
 
 /// <summary>
-/// Estado E5: monta o JSON padronizado (seção 3.2), atribui o id_alarme e transmite em
-/// Unicast UDP ao Módulo 3, em rajada de 3 datagramas idênticos (seção 2.3.3.2).
-///
-/// É o ponto de convergência (merge) das duas regras: as threads da Regra 1 e da Regra 2
-/// chamam os métodos Emitir* diretamente. O id_alarme é atribuído e a rajada é enviada sob
-/// um lock único, então os ids saem em sequência e duas rajadas nunca se intercalam.
-/// O lock só é disputado no instante de um alarme (poucas vezes por evento), nunca por pacote.
+/// E5: monta o JSON do alarme e manda pro Módulo 3 por UDP, 3 cópias iguais.
+/// As duas regras chamam os Emitir* direto. Tem um lock aqui pra os id_alarme saírem em ordem
+/// e duas rajadas não se misturarem, mas ele só é usado quando sai alarme, não a cada pacote.
 /// </summary>
 public sealed class DespachanteAlarmes : IDisposable
 {
@@ -59,7 +55,7 @@ public sealed class DespachanteAlarmes : IDisposable
     private int ultimoId;
     private long falhasEnvio;
 
-    /// <summary>Alarmes emitidos, consumidos pela UI Thread no DispatcherTimer.</summary>
+    /// <summary>Alarmes enviados; a tela vai tirando daqui no timer.</summary>
     public ConcurrentQueue<AlarmeEmitido> Emitidos { get; } = new();
 
     public DespachanteAlarmes(IPEndPoint destino, string pastaLog)
@@ -70,8 +66,8 @@ public sealed class DespachanteAlarmes : IDisposable
         arquivoUltimoId = Path.Combine(pastaLog, "ultimo_id_alarme.txt");
         socket = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
 
-        // Continua a numeração da execução anterior: se o motor for reiniciado, o Módulo 3
-        // não pode confundir um alarme novo com duplicata de um antigo pelo id_alarme.
+        // Continua a numeração de onde parou. Senão, depois de reiniciar o motor, o Módulo 3
+        // poderia achar que um alarme novo é cópia de um antigo (mesmo id_alarme).
         try
         {
             if (File.Exists(arquivoUltimoId) && int.TryParse(File.ReadAllText(arquivoUltimoId).Trim(), out int salvo))
@@ -83,7 +79,7 @@ public sealed class DespachanteAlarmes : IDisposable
     public IPEndPoint Destino
     {
         get => destino;
-        set => destino = value; // REQ-5.9: muda o destino sem reiniciar o motor
+        set => destino = value; // REQ-5.9: dá pra trocar o destino com o motor rodando
     }
 
     public int UltimoId => Volatile.Read(ref ultimoId);
@@ -91,8 +87,8 @@ public sealed class DespachanteAlarmes : IDisposable
     public string ArquivoLog => arquivoLog;
 
     /// <summary>
-    /// URI 105/1 (Regra 1): abertura (codigo_evento 1) ou restabelecimento (codigo_evento 0).
-    /// Os IDs dos consumidores não vão no datagrama (seção 2.3.3.3); são gravados no log local.
+    /// 105/1 da Regra 1: abertura (código 1) ou restabelecimento (código 0).
+    /// A lista de IDs não vai no pacote, só no log local.
     /// </summary>
     public AlarmeEmitido EmitirArea(int codigoEvento, string areaAfetada, int qtdCasas,
         IReadOnlyList<(double Lat, double Lon)>? poligono, IEnumerable<int> idsConsumidores)
@@ -129,7 +125,7 @@ public sealed class DespachanteAlarmes : IDisposable
             });
     }
 
-    /// <summary>URI 105/2 (Regra 2): alerta de oscilação reincidente de um consumidor.</summary>
+    /// <summary>105/2 da Regra 2: consumidor oscilando.</summary>
     public AlarmeEmitido EmitirOscilacao(int idConsumidor, int frequenciaQuedas)
     {
         const int codigo = (int)CodigoEvento.OscilacaoIntermitente;
@@ -158,8 +154,7 @@ public sealed class DespachanteAlarmes : IDisposable
         IPEndPoint para;
         int copias = 0;
 
-        // As duas regras podem disparar ao mesmo tempo. O lock garante id_alarme único e
-        // rajadas que não se misturam; só é usado quando há alarme, nunca por pacote.
+        // As duas regras podem disparar juntas: o lock garante id_alarme único e rajadas separadas.
         lock (trava)
         {
             id = ++ultimoId;
@@ -173,7 +168,7 @@ public sealed class DespachanteAlarmes : IDisposable
                 datagrama = buffer.ToArray();
             }
 
-            // As 3 cópias são o mesmo array de bytes: mesmo id_alarme e mesmo timestamp.
+            // as 3 cópias são o mesmo array, então saem com o mesmo id_alarme e timestamp
             para = destino;
             for (int i = 0; i < CopiasPorRajada; i++)
             {
@@ -189,7 +184,7 @@ public sealed class DespachanteAlarmes : IDisposable
             }
         }
 
-        // Fora do lock: log em disco e aviso para a tela não seguram a outra regra.
+        // log e aviso pra tela ficam fora do lock pra não segurar a outra regra
         string json = Encoding.UTF8.GetString(datagrama);
         var alarme = new AlarmeEmitido(id, agora, uri, regra, codigo, alvo, quantidade, vertices,
             para.ToString(), copias, json);
@@ -200,8 +195,7 @@ public sealed class DespachanteAlarmes : IDisposable
     }
 
     /// <summary>
-    /// Log local por id_alarme (seção 2.3.3.3), em JSON Lines: o pacote enviado e a lista
-    /// de id_consumidor associados, para conferência contra o Gerador 5b.
+    /// Log local em JSON Lines: o pacote enviado e os id_consumidor do evento, pra conferir com o 5b.
     /// </summary>
     private void GravarLog(AlarmeEmitido alarme, IEnumerable<int> ids)
     {
@@ -234,7 +228,7 @@ public sealed class DespachanteAlarmes : IDisposable
         }
         catch (Exception)
         {
-            // Falha de disco não pode derrubar a regra; o alarme já foi para a rede.
+            // erro de disco não pode derrubar a regra, o alarme já saiu
         }
     }
 

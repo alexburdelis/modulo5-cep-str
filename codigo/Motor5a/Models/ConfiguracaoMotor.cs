@@ -5,9 +5,8 @@ using System.Text.Json.Nodes;
 namespace Motor5a.Models;
 
 /// <summary>
-/// Parâmetros do Motor 5a lidos do config.json (Listagem 2.3.1 do TR-05).
-/// O arquivo é o mesmo do Gerador 5b: ao salvar, só as chaves do motor (rede de recepção,
-/// destino do Módulo 3 e regras) são reescritas; a seção "gerador" fica intacta.
+/// Parâmetros do motor no config.json. O arquivo é o mesmo do 5b, então ao salvar só
+/// mexe nas chaves do motor (rede, destino do Módulo 3 e regras) e deixa a parte do gerador.
 /// </summary>
 public sealed class ConfiguracaoMotor
 {
@@ -37,7 +36,7 @@ public sealed class ConfiguracaoMotor
     public double TOsc { get; set; } = 300;
     public int KQuedas { get; set; } = 3;
 
-    /// <summary>Zonas da seção "gerador" (só leitura no motor; quem edita é a IHM do 5b).</summary>
+    /// <summary>Zonas da parte do gerador (o motor só lê, quem edita é o 5b).</summary>
     public List<Zona> Zonas { get; set; } = ZonasPadrao();
 
     public string? Caminho { get; private set; }
@@ -114,7 +113,7 @@ public sealed class ConfiguracaoMotor
         }
     }
 
-    /// <summary>Traz para as faixas válidas os valores fora do esperado e diz o que mudou.</summary>
+    /// <summary>Corrige valores fora da faixa e avisa o que mudou.</summary>
     private string Normalizar()
     {
         var avisos = new List<string>();

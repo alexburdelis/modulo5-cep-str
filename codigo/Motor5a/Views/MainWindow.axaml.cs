@@ -13,11 +13,8 @@ using Motor5a.Services;
 namespace Motor5a.Views;
 
 /// <summary>
-/// Tela principal do Motor CEP 5a.
-///
-/// Igual ao Gerador 5b: tudo aqui roda na UI Thread e nada aqui recebe pacote nem executa
-/// regra. Os botões só criam/param o MotorCep e trocam parâmetros (objetos imutáveis trocados
-/// por referência). O DispatcherTimer lê os contadores a cada 200 ms e atualiza a tela.
+/// Tela do Motor 5a. Igual ao 5b: aqui é tudo UI Thread, nada recebe pacote nem roda regra.
+/// Os botões só criam/param o MotorCep e trocam parâmetros; o timer lê os contadores a cada 200 ms.
 /// </summary>
 public partial class MainWindow : Window
 {
@@ -66,9 +63,7 @@ public partial class MainWindow : Window
         AtualizarBotoes();
     }
 
-    // ------------------------------------------------------------------
-    //  Configuração
-    // ------------------------------------------------------------------
+    // ---- Configuração ----
 
     private bool aplicandoConfig;
 
@@ -157,9 +152,7 @@ public partial class MainWindow : Window
         }
     }
 
-    // ------------------------------------------------------------------
-    //  Iniciar / Parar
-    // ------------------------------------------------------------------
+    // ---- Iniciar / Parar ----
 
     private void BtnIniciar_Click(object? sender, RoutedEventArgs e)
     {
@@ -185,7 +178,7 @@ public partial class MainWindow : Window
 
     private void BtnParar_Click(object? sender, RoutedEventArgs e)
     {
-        // Só sinaliza (E6). O Join das threads roda fora da UI Thread; o timer percebe o fim.
+        // só pede pra parar (E6); o Join roda fora da UI Thread e o timer percebe quando acabou
         motor?.SolicitarParada();
         parandoMotor = motor is not null;
         Mensagem("Encerrando o motor...");
@@ -222,12 +215,10 @@ public partial class MainWindow : Window
         AtualizarBotoes();
     }
 
-    // ------------------------------------------------------------------
-    //  Atualização periódica da tela (UI Thread)
-    // ------------------------------------------------------------------
+    // ---- Atualização periódica da tela (UI Thread) ----
 
-    // A cada 200 ms, na UI Thread: esvazia as filas de log e de alarmes e depois lê os
-    // contadores das threads para calcular as taxas e desenhar o gráfico.
+    // a cada 200 ms: esvazia as filas de log e de alarmes, depois lê os contadores
+    // pra calcular as taxas e desenhar o gráfico
     private void TimerTela_Tick(object? sender, EventArgs e)
     {
         MotorCep? m = motor;
@@ -235,7 +226,7 @@ public partial class MainWindow : Window
         while (m is not null && m.Mensagens.TryDequeue(out string? linha)) Log(linha);
         if (m?.Despachante is { } desp)
         {
-            // No máximo 200 alarmes por tick: uma rajada de 105/2 não congela a tela.
+            // no máximo 200 alarmes por tick, pra uma rajada de 105/2 não travar a tela
             for (int n = 0; n < 200 && desp.Emitidos.TryDequeue(out AlarmeEmitido? a); n++)
             {
                 alarmes.Insert(0, a);
@@ -248,14 +239,14 @@ public partial class MainWindow : Window
                 $"falhas de envio {desp.FalhasEnvio} · log com os IDs em {desp.ArquivoLog}";
         }
 
-        // O instante é lido junto com os contadores: se o trabalho acima demorar,
-        // a taxa continua sendo (diferença dos contadores) / (tempo real entre as leituras).
+        // lê o tempo junto com os contadores: se o loop acima demorar, a taxa continua certa
+        // (diferença dos contadores / tempo entre as leituras)
         double agora = relogioTela.Elapsed.TotalSeconds;
         long rede = m?.Recebidos ?? 0;
         long r1 = m?.Regra1?.Processados ?? 0;
         long r2 = m?.Regra2?.Processados ?? 0;
 
-        // Taxas = diferença dos contadores no último ~1 s.
+        // taxa = diferença dos contadores no último ~1 s
         amostras.Enqueue((agora, rede, r1, r2));
         while (amostras.Count > 2 && agora - amostras.Peek().t > 1.0) amostras.Dequeue();
         var a0 = amostras.Peek();
@@ -352,9 +343,7 @@ public partial class MainWindow : Window
         txtJsonAlarme.Text = gridAlarmes.SelectedItem is AlarmeEmitido a ? a.Json : "";
     }
 
-    // ------------------------------------------------------------------
-    //  Gráfico
-    // ------------------------------------------------------------------
+    // ---- Gráfico ----
 
     private void ConfigurarGrafico()
     {
@@ -386,8 +375,8 @@ public partial class MainWindow : Window
         if (gX.Count > 1)
         {
             double[] x = gX.ToArray();
-            // As três taxas costumam ser praticamente iguais e as linhas se sobrepõem.
-            // Por isso cada uma tem uma espessura: a mais larga embaixo, a mais fina por cima.
+            // as três taxas quase sempre ficam iguais e as linhas se sobrepõem,
+            // então cada uma tem uma espessura (a mais grossa embaixo)
             Linha(x, gRede, "Rede (recepção)", 9f, "#93C5FD");
             Linha(x, gR1, "Regra 1", 4.5f, "#F59E0B");
             Linha(x, gR2, "Regra 2", 1.8f, "#166534");
@@ -408,9 +397,7 @@ public partial class MainWindow : Window
         }
     }
 
-    // ------------------------------------------------------------------
-    //  Utilitários
-    // ------------------------------------------------------------------
+    // ---- Utilitários ----
 
     private void AtualizarBotoes()
     {
@@ -454,7 +441,7 @@ public partial class MainWindow : Window
 
     protected override void OnClosing(WindowClosingEventArgs e)
     {
-        // E6 disparado pelo fechamento da IHM: cancela as threads e espera o Join terminar.
+        // fechou a janela: E6, cancela as threads e espera o Join
         timerTela.Stop();
         try
         {
@@ -464,7 +451,7 @@ public partial class MainWindow : Window
         base.OnClosing(e);
     }
 
-    /// <summary>Linha da tabela de zonas (atualizada no lugar para a grade não piscar).</summary>
+    /// <summary>Linha da tabela de zonas (atualiza no lugar pra grade não piscar).</summary>
     private sealed class LinhaZona : INotifyPropertyChanged
     {
         public string Codigo { get; private set; } = "";

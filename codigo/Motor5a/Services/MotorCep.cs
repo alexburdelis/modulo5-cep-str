@@ -6,7 +6,7 @@ using Motor5a.Models;
 
 namespace Motor5a.Services;
 
-/// <summary>Parâmetros fixados no Iniciar (os que exigem novo bind ficam travados enquanto o motor roda).</summary>
+/// <summary>Parâmetros fixos no Iniciar (os que precisam de novo bind não mudam com o motor rodando).</summary>
 public sealed record ParametrosMotor(
     int PortaEscuta,
     int BufferRecepcao,
@@ -18,11 +18,9 @@ public sealed record ParametrosMotor(
     string PastaLog);
 
 /// <summary>
-/// Motor CEP 5a: máquina de estados E1–E6 (seção 2.3.2) e as três worker threads
-/// da Figura 2.3.1 (rede, Regra 1 e Regra 2), mais o despacho de alarmes (E5).
-///
-/// Tudo aqui roda fora da UI Thread. A tela só chama Iniciar/SolicitarParada e os setters
-/// de parâmetros, e lê propriedades atômicas/voláteis no DispatcherTimer.
+/// Motor CEP 5a: estados E1 a E6 e as três threads (rede, Regra 1 e Regra 2).
+/// Nada disso roda na UI Thread. A tela só chama Iniciar/SolicitarParada, troca parâmetros
+/// e lê os contadores no timer.
 /// </summary>
 public sealed class MotorCep
 {
@@ -44,11 +42,11 @@ public sealed class MotorCep
     private int tentativaAtual;
     private int bufferEfetivo;
     private long recebidos;   // datagramas válidos enfileirados
-    private long rejeitados;  // datagramas fora do schema 105/0 (RST-04)
+    private long rejeitados;  // pacotes fora do schema 105/0 (RST-04)
 
     public MotorCep(ParametrosMotor parametros) => p = parametros;
 
-    /// <summary>Mensagens de log para a tela (E2, erros fatais, encerramento).</summary>
+    /// <summary>Mensagens pra tela (erro de rede, erro fatal, encerramento).</summary>
     public ConcurrentQueue<string> Mensagens { get; } = new();
 
     public EstadoMotor Estado => estado;
@@ -67,16 +65,14 @@ public sealed class MotorCep
     public LeitorFila? LeitorR1 => leitorR1;
     public LeitorFila? LeitorR2 => leitorR2;
 
-    // --------------------------------------------------------------
-    //  E1: inicialização e alocação
-    // --------------------------------------------------------------
+    // E1: inicialização
 
     public void Iniciar()
     {
         if (estado != EstadoMotor.Parado) throw new InvalidOperationException("O motor já foi iniciado.");
         estado = EstadoMotor.E1_Inicializacao;
 
-        // Fila compartilhada alocada uma vez (RST-02) e um cursor por regra.
+        // fila alocada uma vez só, com um cursor por regra
         leitorR1 = new LeitorFila("Regra 1");
         leitorR2 = new LeitorFila("Regra 2");
         fila = new FilaCompartilhada(FilaCompartilhada.CapacidadePadrao, leitorR1, leitorR2);
@@ -87,34 +83,31 @@ public sealed class MotorCep
 
         CancellationToken token = cts.Token;
 
-        // System.Threading.Thread nomeadas: aparecem em "ps -T -p <pid>" (Linux) e no
-        // depurador, o que permite inspecionar a árvore de threads (REQ-5.5).
+        // Thread com nome pra aparecer no "ps -T -p <pid>" e no depurador (REQ-5.5)
         threadR1 = new Thread(() => regra1.Executar(token)) { Name = "5a-Regra1", IsBackground = true };
         threadR2 = new Thread(() => regra2.Executar(token)) { Name = "5a-Regra2", IsBackground = true };
         threadRede = new Thread(() => LacoRede(token))
         {
             Name = "5a-Rede",
             IsBackground = true,
-            Priority = ThreadPriority.AboveNormal // recepção nunca deve esperar as regras
+            Priority = ThreadPriority.AboveNormal // a rede não pode ficar esperando as regras
         };
 
         threadR1.Start();
         threadR2.Start();
-        threadRede.Start(); // o bind (E1 → E3 ou E2) é feito na própria thread de rede
+        threadRede.Start(); // o bind é feito na própria thread de rede (E1 -> E3, ou E2 se falhar)
     }
 
-    // --------------------------------------------------------------
-    //  Thread de rede: E1 (bind) → E2 (backoff) → E3 (recepção)
-    // --------------------------------------------------------------
+    // Thread de rede: E1 (bind) -> E2 (novas tentativas) -> E3 (recepção)
 
-    // Thread 5a-Rede: só recebe, valida e publica na fila. Nenhuma regra roda aqui,
-    // para a recepção nunca atrasar por causa de processamento.
+    // Essa thread só recebe, valida e põe na fila. Nenhuma regra roda aqui,
+    // pra recepção não atrasar por causa de processamento.
     private void LacoRede(CancellationToken token)
     {
         var validador = new ValidadorTelemetria(p.Zonas);
-        var buffer = new byte[65_536]; // alocado uma vez; reaproveitado em todo Receive
+        var buffer = new byte[65_536]; // alocado uma vez e reaproveitado
 
-        // Laço externo: se o socket cair em E3, volta a E1/E2 e reabre.
+        // se o socket cair em E3, volta pra E1/E2 e reabre
         while (!token.IsCancellationRequested)
         {
             Socket? socket = AbrirSocketComTentativas(token);
@@ -142,11 +135,10 @@ public sealed class MotorCep
                     }
                     catch (SocketException ex) when (ex.SocketErrorCode is SocketError.TimedOut or SocketError.WouldBlock)
                     {
-                        continue; // só para olhar o token de cancelamento
+                        continue; // o timeout é só pra conferir o token de cancelamento
                     }
 
-                    // Pacote fora do schema 105/0 só é contado (RST-04); o válido vai para a fila,
-                    // que nunca bloqueia esta thread.
+                    // pacote inválido só é contado (RST-04); o válido vai pra fila, que nunca bloqueia
                     if (validador.TentarLer(buffer.AsSpan(0, n), Stopwatch.GetTimestamp(), out Telemetria t))
                     {
                         fila!.Publicar(in t);
@@ -161,7 +153,7 @@ public sealed class MotorCep
             catch (Exception ex) when (ex is SocketException or ObjectDisposedException)
             {
                 if (token.IsCancellationRequested) break;
-                // Interface caiu / socket inválido: volta para E2 e tenta reabrir.
+                // interface caiu ou socket inválido: volta pra E2 e tenta reabrir
                 Log($"E3 → E2: erro no socket ({ex.Message}). Reabrindo...");
             }
             finally
@@ -186,7 +178,7 @@ public sealed class MotorCep
                     ReceiveTimeout = 250
                 };
                 s.Bind(new IPEndPoint(IPAddress.Any, p.PortaEscuta));
-                // No Linux o kernel dobra o valor pedido e o limita a net.core.rmem_max.
+                // no Linux o kernel dobra o valor pedido e limita em net.core.rmem_max
                 Volatile.Write(ref bufferEfetivo, s.ReceiveBufferSize);
                 Volatile.Write(ref tentativaAtual, 0);
                 return s;
@@ -204,9 +196,7 @@ public sealed class MotorCep
         return null;
     }
 
-    // --------------------------------------------------------------
-    //  Parâmetros alteráveis em tempo de execução (REQ-5.9)
-    // --------------------------------------------------------------
+    // Parâmetros que dá pra mudar com o motor rodando (REQ-5.9)
 
     public void AtualizarRegras(ParametrosRegra1 r1, ParametrosRegra2 r2)
     {
@@ -219,13 +209,11 @@ public sealed class MotorCep
         if (despachante is not null) despachante.Destino = destino;
     }
 
-    // --------------------------------------------------------------
-    //  E6: encerramento seguro (graceful shutdown)
-    // --------------------------------------------------------------
+    // E6: encerramento
 
     /// <summary>
-    /// Sinaliza a parada e devolve na hora. O Join das threads acontece numa tarefa à parte,
-    /// para a UI Thread nunca ficar esperando.
+    /// Pede pra parar e retorna na hora. O Join das threads roda numa Task separada,
+    /// pra tela não travar esperando.
     /// </summary>
     public Task SolicitarParada()
     {
@@ -240,8 +228,8 @@ public sealed class MotorCep
 
     private void Encerrar()
     {
-        // Uma rajada 105/x já iniciada termina sozinha: o envio das 3 cópias acontece sob o lock
-        // do despachante e não olha o token, então a regra só sai do laço depois de concluí-la.
+        // se uma rajada já começou, ela termina: as 3 cópias saem dentro do lock do despachante,
+        // que não olha o token, então a regra só sai do laço depois disso
         foreach (Thread? t in new[] { threadRede, threadR1, threadR2 })
         {
             if (t is not null && t != Thread.CurrentThread && !t.Join(TimeSpan.FromSeconds(3)))

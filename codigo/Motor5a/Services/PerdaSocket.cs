@@ -3,10 +3,9 @@ using System.Globalization;
 namespace Motor5a.Services;
 
 /// <summary>
-/// Perda no socket (REQ-5.6): datagramas que o kernel descartou porque o buffer de recepção
-/// encheu antes de a thread de rede ler. No Linux o contador "drops" de /proc/net/udp é por
-/// socket, então dá para medir sem comparar com o 5b. Em outros sistemas devolve null e a
-/// perda é obtida comparando o total enviado pelo 5b com o total recebido pelo 5a.
+/// Perda no socket (REQ-5.6): pacotes que o kernel jogou fora porque o buffer encheu antes
+/// da thread de rede ler. No Linux dá pra ler direto o contador "drops" do /proc/net/udp, que
+/// é por socket. Em outro sistema retorna null e a perda sai comparando com o total do 5b.
 /// </summary>
 public static class PerdaSocket
 {

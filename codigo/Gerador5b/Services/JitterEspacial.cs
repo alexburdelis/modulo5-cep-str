@@ -1,9 +1,6 @@
 namespace Gerador5b.Services;
 
-/// <summary>
-/// Equações 2 e 3 do TR-05: coordenada = centro + U(-Δ, +Δ), sorteada de forma
-/// independente em cada eixo.
-/// </summary>
+/// <summary>Equações 2 e 3 do TR-05: centro + sorteio uniforme em [-delta, +delta], separado em cada eixo.</summary>
 public static class JitterEspacial
 {
     // Diferente do mockup da prática, aqui o sorteio é em double desde o início

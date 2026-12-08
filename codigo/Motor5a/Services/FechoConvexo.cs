@@ -2,12 +2,11 @@ namespace Motor5a.Services;
 
 /// <summary>
 /// Fecho convexo pelo algoritmo de Andrew (monotone chain), O(n log n).
-/// Gera a matriz poligono do alarme 105/1 (Tabela 3.2.1): vértices [latitude, longitude]
-/// em ordem, sem repetir o primeiro no final e com no mínimo 3 vértices.
+/// É o polígono do 105/1: vértices em ordem, sem repetir o primeiro no final.
 /// </summary>
 public static class FechoConvexo
 {
-    /// <summary>Devolve os vértices do fecho, ou null se os pontos forem colineares (menos de 3 vértices).</summary>
+    /// <summary>Vértices do fecho, ou null se os pontos forem colineares.</summary>
     public static List<(double Lat, double Lon)>? Calcular(IEnumerable<(double Lat, double Lon)> pontos)
     {
         var p = pontos.Distinct().ToList();
@@ -17,13 +16,13 @@ public static class FechoConvexo
         var fecho = new (double Lat, double Lon)[2 * p.Count];
         int k = 0;
 
-        // Cadeia inferior
+        // parte de baixo
         for (int i = 0; i < p.Count; i++)
         {
             while (k >= 2 && Cruz(fecho[k - 2], fecho[k - 1], p[i]) <= 0) k--;
             fecho[k++] = p[i];
         }
-        // Cadeia superior
+        // parte de cima
         for (int i = p.Count - 2, t = k + 1; i >= 0; i--)
         {
             while (k >= t && Cruz(fecho[k - 2], fecho[k - 1], p[i]) <= 0) k--;

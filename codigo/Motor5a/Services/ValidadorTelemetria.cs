@@ -5,9 +5,8 @@ using Motor5a.Models;
 namespace Motor5a.Services;
 
 /// <summary>
-/// Validação do datagrama 105/0 na thread de rede (estado E3, RST-04).
-/// Usa Utf8JsonReader direto sobre os bytes recebidos, sem criar strings nem objetos,
-/// porque roda até 50 mil vezes por segundo.
+/// Valida o 105/0 na thread de rede (RST-04). Lê direto dos bytes com Utf8JsonReader,
+/// sem criar string nem objeto, porque roda até 50 mil vezes por segundo.
 /// </summary>
 public sealed class ValidadorTelemetria
 {
@@ -19,8 +18,8 @@ public sealed class ValidadorTelemetria
     }
 
     /// <summary>
-    /// Retorna true se o pacote segue a Tabela 3.1.1: URI "105/0", todos os campos presentes,
-    /// codigo_zona conhecido, codigo_evento de 0 a 3 e coordenadas em graus decimais válidos.
+    /// true se o pacote está no formato do 105/0: URI certa, todos os campos, zona conhecida,
+    /// código de 0 a 3 e coordenadas válidas.
     /// </summary>
     public bool TentarLer(ReadOnlySpan<byte> dados, long chegada, out Telemetria pacote)
     {

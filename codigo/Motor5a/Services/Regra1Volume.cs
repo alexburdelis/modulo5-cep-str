@@ -3,7 +3,7 @@ using Motor5a.Models;
 
 namespace Motor5a.Services;
 
-/// <summary>Retrato de uma zona para a tela, publicado pela thread da Regra 1.</summary>
+/// <summary>Foto de uma zona pra mostrar na tela (a thread da Regra 1 publica).</summary>
 public sealed record ResumoZona(
     string Codigo,
     string Nome,
@@ -17,27 +17,23 @@ public sealed record ResumoZona(
     int Vertices);
 
 /// <summary>
-/// Thread da Regra 1, agrupamento por volume/área com limiar dinâmico (REQ-5.3, estado E4a).
+/// Thread da Regra 1 (REQ-5.3, estado E4a): apagão por área com limiar dinâmico.
+/// Pra cada zona guarda quem está em falta, com a última posição e a hora do último pacote
+/// de falta. A chave é o id_consumidor, então pacote duplicado não conta duas vezes.
+/// A casa só sai da lista quando manda código 0 (silêncio não conta, 2 e 3 são ignorados).
 ///
-/// Para cada zona guarda os consumidores em falta (último codigo_evento recebido = 1), com a
-/// última posição e o instante do último pacote de falta. Contam id_consumidor distintos, então
-/// datagramas duplicados pela rede não inflam a contagem (RST-01). A falta de um consumidor só
-/// termina quando chega um pacote 0 dele (a energia voltou); 2 e 3 são ignorados. O silêncio
-/// não encerra a falta: o restabelecimento é sempre explícito e determinístico.
-///
-/// Ciclo de vida por zona (Tabela 2.3.4):
-///   OPERACAO_NORMAL → faltas reportadas na janela T ≥ N_lim(z) e maior cluster do DBSCAN ≥ N_lim(z):
-///                     105/1 código 1, EM_ALARME
-///   EM_ALARME       → associa as novas faltas ao evento e atualiza o polígono, sem re-emitir
-///   EM_ALARME       → consumidores ainda em falta &lt; N_piso (chegaram os pacotes 0):
-///                     105/1 código 0 com o último polígono, OPERACAO_NORMAL
+/// Estados de cada zona:
+///   OPERACAO_NORMAL: se as faltas recentes (janela T) e o maior cluster passam de N_lim,
+///                    manda 105/1 código 1 e vai pra EM_ALARME
+///   EM_ALARME: vai juntando as faltas novas e atualizando o polígono, sem reenviar;
+///              quando sobram menos de N_piso casas em falta, manda 105/1 código 0 e volta
 /// </summary>
 public sealed class Regra1Volume
 {
     private static readonly long Freq = Stopwatch.Frequency;
     private static readonly long PeriodoAvaliacao = Freq / 10;   // 100 ms
-    private static readonly long IntervaloDbscan = Freq / 2;     // tentativa de abertura: no máx. 2 por s
-    private static readonly long IntervaloAtualizacao = Freq;    // perímetro em alarme: 1 por s
+    private static readonly long IntervaloDbscan = Freq / 2;     // no máximo 2 tentativas de abertura por segundo
+    private static readonly long IntervaloAtualizacao = Freq;    // em alarme, atualiza o polígono 1x por segundo
 
     private readonly FilaCompartilhada fila;
     private readonly LeitorFila leitor;
@@ -56,8 +52,8 @@ public sealed class Regra1Volume
         this.leitor = leitor;
         this.despachante = despachante;
         this.parametros = parametros;
-        // Estado de evento criado uma única vez, no início (Tabela 2.3.4): uma nova
-        // passagem por E1 (ex.: re-bind do socket) não zera as zonas.
+        // o estado das zonas é criado uma vez só: se o socket for reaberto (E1 de novo),
+        // as zonas não zeram
         this.zonas = zonas.Select(z => new EstadoDaZona(z)).ToArray();
         resumo = MontarResumo();
     }
@@ -102,8 +98,8 @@ public sealed class Regra1Volume
         }
     }
 
-    // Por pacote: falta (1) põe ou atualiza o consumidor na lista da zona; normal (0) tira.
-    // Chave = id_consumidor, então pacotes repetidos da mesma casa contam uma vez só.
+    // falta (1) põe ou atualiza a casa na lista da zona, normal (0) tira.
+    // Como a chave é o id_consumidor, pacote repetido da mesma casa conta uma vez só.
     private void Processar(in Telemetria t)
     {
         EstadoDaZona z = zonas[t.IndiceZona];
@@ -113,21 +109,20 @@ public sealed class Regra1Volume
             z.Janela.Remove(t.IdConsumidor);
     }
 
-    // Chamado a cada 100 ms. Máquina de estados de cada zona:
-    // OPERACAO_NORMAL -> EM_ALARME (abertura) e EM_ALARME -> OPERACAO_NORMAL (restabelecimento).
+    // roda a cada 100 ms: abertura (NORMAL -> EM_ALARME) e restabelecimento (EM_ALARME -> NORMAL)
     private void Avaliar(long agora)
     {
         ParametrosRegra1 p = parametros;
-        // A janela T vale só para a abertura: correlaciona faltas reportadas recentemente.
+        // a janela T só vale pra abertura (faltas reportadas recentemente)
         long limite = agora - (long)(p.JanelaSegundos * Freq);
 
         foreach (EstadoDaZona z in zonas)
         {
-            int nLim = p.NLim(z.Zona.TotalUnidades); // max(N_piso, p_limiar * U_z) = 500 por padrão
+            int nLim = p.NLim(z.Zona.TotalUnidades); // max(N_piso, p_limiar * U_z), 500 no padrão
 
             if (z.Estado == EstadoZona.OPERACAO_NORMAL)
             {
-                // Só roda o DBSCAN (caro) quando o volume já passou do limiar.
+                // o DBSCAN é caro, então só roda depois que o volume passou do limiar
                 int recentes = ContarRecentes(z, limite);
                 z.Recentes = recentes;
                 if (recentes < nLim || agora < z.ProximoDbscan) continue;
@@ -135,9 +130,9 @@ public sealed class Regra1Volume
 
                 List<(int Id, double Lat, double Lon)> cluster = MaiorCluster(z, p, limite);
                 z.UltimoCluster = cluster.Count;
-                if (cluster.Count < nLim) continue; // volume alto, mas espalhado: é ruído
+                if (cluster.Count < nLim) continue; // muita falta, mas espalhada: é ruído
 
-                // Cluster confirmado: polígono = fecho convexo dos pontos do maior cluster.
+                // cluster confirmado: o polígono é o fecho convexo do maior cluster
                 z.Poligono = FechoConvexo.Calcular(cluster.Select(c => (c.Lat, c.Lon)));
                 z.IdsEvento.Clear();
                 foreach (var c in cluster) z.IdsEvento.Add(c.Id);
@@ -150,8 +145,8 @@ public sealed class Regra1Volume
             else // EM_ALARME
             {
                 z.Recentes = ContarRecentes(z, limite);
-                // Restabelecimento: só cai abaixo de N_piso quando as casas mandam código 0.
-                // Silêncio não conta (o consumidor continua na lista).
+                // só restabelece quando as casas mandam código 0 e sobram menos de N_piso em falta.
+                // Se pararem de mandar pacote, continuam na lista.
                 if (z.Janela.Count < p.NPiso)
                 {
                     despachante.EmitirArea((int)CodigoEvento.OperacaoNormal, z.Zona.Codigo, z.IdsEvento.Count,
@@ -164,7 +159,7 @@ public sealed class Regra1Volume
                 }
                 else if (agora >= z.ProximaAtualizacao)
                 {
-                    // Escalada: associa as novas faltas ao evento e atualiza o perímetro em memória.
+                    // escalada: junta as faltas novas ao evento e atualiza o polígono (só em memória)
                     z.ProximaAtualizacao = agora + IntervaloAtualizacao;
                     List<(int Id, double Lat, double Lon)> cluster = MaiorCluster(z, p, long.MinValue);
                     z.UltimoCluster = cluster.Count;
@@ -188,7 +183,7 @@ public sealed class Regra1Volume
         return n;
     }
 
-    /// <summary>Maior cluster entre os consumidores em falta com último pacote de falta após "limite".</summary>
+    /// <summary>Maior cluster entre as casas em falta cujo último pacote veio depois de "limite".</summary>
     private static List<(int Id, double Lat, double Lon)> MaiorCluster(EstadoDaZona z, ParametrosRegra1 p, long limite)
     {
         int n = limite == long.MinValue ? z.Janela.Count : ContarRecentes(z, limite);
@@ -219,7 +214,7 @@ public sealed class Regra1Volume
 
     private readonly record struct PontoFalha(long Chegada, double Lat, double Lon);
 
-    /// <summary>Tudo aqui é acessado só pela thread da Regra 1.</summary>
+    /// <summary>Só a thread da Regra 1 mexe aqui.</summary>
     private sealed class EstadoDaZona(Zona zona)
     {
         public Zona Zona { get; } = zona;
