@@ -117,7 +117,7 @@ public sealed class Regra2Oscilacao
             return;
         }
 
-        // codigo 0
+        // codigo 0: só fecha um ciclo se o último estado era falta (transição 1 -> 0)
         if (c.Ultimo != 1) return;
         c.Ultimo = 0;
         Interlocked.Decrement(ref emFalta);
@@ -129,10 +129,12 @@ public sealed class Regra2Oscilacao
         if (agora < c.InibidoAte)
             return; // já alertado nesta janela: ciclo não gera novo alerta
 
+        // Guarda o instante do ciclo e descarta os que já saíram da janela T_osc.
         c.Ciclos.Enqueue(agora);
         while (c.Ciclos.Count > 0 && c.Ciclos.Peek() < agora - janela)
             c.Ciclos.Dequeue();
 
+        // K_quedas ciclos dentro da janela: um único 105/2, depois zera e inibe por T_osc.
         if (c.Ciclos.Count >= p.KQuedas)
         {
             despachante.EmitirOscilacao(t.IdConsumidor, c.Ciclos.Count);

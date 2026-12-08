@@ -47,6 +47,8 @@ public sealed class ControleOscilacao
     public Task InjetarCiclos(AlvoOscilacao alvo, int ciclos, int intervaloMs, CancellationToken token) =>
         Rodar(alvo, async emissor =>
         {
+            // Cada volta é um ciclo 1 -> 0, que é o que a Regra 2 do 5a conta.
+            // Durante o Task.Delay nenhuma thread fica presa; o token interrompe a espera no Parar.
             for (int c = 0; c < ciclos; c++)
             {
                 if (c > 0) await Task.Delay(intervaloMs, token);
@@ -56,6 +58,8 @@ public sealed class ControleOscilacao
             }
         });
 
+    // Task.Run usa uma thread do pool: esta tarefa passa quase o tempo todo esperando,
+    // então não compensa uma thread dedicada como a do lote.
     private Task Rodar(AlvoOscilacao alvo, Func<EmissorUdp, Task> acao) =>
         Task.Run(async () =>
         {
@@ -70,6 +74,7 @@ public sealed class ControleOscilacao
                     Volatile.Write(ref ciclosEnviados, 0);
                 }
 
+                // Socket separado do lote; só os contadores são compartilhados (via Interlocked).
                 using var emissor = new EmissorUdp(alvo.Destino, contadores);
                 await acao(emissor);
             }

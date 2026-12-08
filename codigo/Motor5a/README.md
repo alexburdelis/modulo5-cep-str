@@ -40,7 +40,8 @@ A IHM mostra o valor efetivo logo abaixo do botão Iniciar.
 
 ## Decisões de implementação
 
-- **Volume da Regra 1**: é o número de `id_consumidor` distintos com falta na janela T. Assim, datagramas duplicados não inflam a contagem (RST-01). Um pacote 0 do mesmo consumidor tira ele da janela.
+- **Faltas da Regra 1**: por zona, o motor guarda os `id_consumidor` em falta (último código recebido = 1). Datagramas duplicados não inflam a contagem (RST-01). A falta só termina com um pacote 0 do mesmo consumidor; o silêncio não a encerra, então Parar o 5b não restabelece a zona.
+- **Abertura e fechamento**: abrem a zona as faltas reportadas na janela T (coluna "Faltas em T") com cluster ≥ N_lim; fecha quando os consumidores ainda em falta (coluna "Casas em falta") ficam abaixo de N_piso.
 - **DBSCAN em grade** (células de lado eps/√2): o resultado é o mesmo do DBSCAN clássico, mas uma célula com minPts pontos ou mais já marca todos os seus pontos como núcleo. Sem isso, um apagão de zona inteira (50 mil pontos dentro de um raio eps) faria o algoritmo virar O(n²).
 - **Em EM_ALARME**: o cluster é recalculado 1 vez por segundo. Os novos IDs são associados ao evento e o polígono é atualizado, sem emitir 105/1. No restabelecimento, `qtd_pacotes_associados` é o total de casas distintas associadas ao evento.
 - **Regra 2**: depois de um 105/2, a lista do consumidor é zerada, e os ciclos dentro de T_osc a partir do alerta não geram outro alerta (seção 2.1.4).
@@ -50,9 +51,9 @@ A IHM mostra o valor efetivo logo abaixo do botão Iniciar.
 
 ## Roteiros de aceitação (com o Gerador 5b)
 
-Para dispensar o Wireshark, deixe o Módulo 3 de teste rodando em outro terminal: `python3 tools/escutar_modulo3.py --porta 3333` (sem sudo). Na IHM do 5a, use a porta 3333 e clique em Aplicar destino.
+Para dispensar o Wireshark, deixe um receptor de teste rodando: o `Monitor3Teste` (`cd ../Monitor3Teste && dotnet run`, mapa das zonas com o polígono) ou `python3 tools/escutar_modulo3.py --porta 3333` (valida o schema). Os dois usam a porta 3333, sem sudo; rode um de cada vez. Na IHM do 5a, use a porta 3333 e clique em Aplicar destino.
 
-- **REQ-5.3**: no 5b, use ZONA_CENTRO, total 300.000, mesma área 1.000, código 1 e Manter evento marcado, e clique em Iniciar. Cerca de 5 s depois chega uma rajada 105/1 com código 1 (≈500 casas). Pare e, em menos de 10 s (antes de a janela esvaziar), inicie com mesma área 2.000: não chega novo 105/1, mas as casas no evento sobem. Clique em Parar: cerca de 10 s depois chega uma rajada 105/1 com código 0 e novo id_alarme. Repita com código 2: nenhum alarme.
+- **REQ-5.3**: no 5b, use ZONA_CENTRO, total 300.000, mesma área 0 e Manter evento marcado, e clique em Iniciar (só telemetria normal, nenhum alarme). Com o lote rodando, ponha mesma área 1.000 e código 1 e clique em Aplicar evento: cerca de 5 s depois chega uma rajada 105/1 com código 1 (≈500 casas). Mude para 2.000 e Aplicar evento: não chega novo 105/1, mas "Casas em falta" sobe. Clique em Apagar evento da zona: em cerca de 1 s chega uma rajada 105/1 com código 0 e novo id_alarme. Aplique de novo e clique em Parar: o alarme continua aberto. Repita com código 2: nenhum alarme. Duas zonas: aplique na Leste e depois na Norte; as duas ficam EM_ALARME e apagar uma não fecha a outra.
 - **REQ-5.4**: no 5b, use id_consumidor 4502, 3 ciclos e intervalo de 20.000 ms, e clique em Injetar. Chega um 105/2 com frequencia_quedas 3. Uma falta contínua (Alternar estado uma vez, deixando em 1) não gera alerta.
 - **REQ-5.5**: com o lote rodando, clique em "Bloquear thread da Regra 2". No gráfico, a curva da Regra 2 vai a zero e as da rede e da Regra 1 não mudam. Depois do bloqueio, a Regra 2 esvazia a fila acumulada, sem descartes. Para ver as threads: `ps -T -p $(pgrep -f Motor5a)`.
 - **REQ-5.6**: rode 30.000 pacotes/s por 60 s e depois 50.000 pacotes/s. Compare "Total enviado" no 5b com "Recebidos" no 5a e confira "Descartes na fila" = 0 e "Perda no socket" ≤ 0,1%.

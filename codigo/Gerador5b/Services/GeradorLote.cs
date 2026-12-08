@@ -24,6 +24,7 @@ namespace Gerador5b.Services;
 /// varredura mandar código 0 para as casas dela que estavam em falta, que é o restabelecimento
 /// visto pelo Motor 5a; os eventos das outras zonas continuam.
 /// </summary>
+
 public sealed class GeradorLote
 {
     private readonly ParametrosLote p;
@@ -63,6 +64,8 @@ public sealed class GeradorLote
     /// </summary>
     public void AplicarEvento(EventoLote novo)
     {
+        // O lock só serializa cliques da UI. A thread de envio não entra aqui: ela apenas
+        // compara a referência de "composicao" a cada pacote e nunca espera por ele.
         lock (travaEventos)
         {
             var lista = composicao.Eventos.Where(e => e.IndiceZona != novo.IndiceZona).ToList();
@@ -108,10 +111,13 @@ public sealed class GeradorLote
     /// <summary>Um pacote de falta do ciclo: ID, zona, centro, amplitude do jitter e código.</summary>
     private readonly record struct Falha(int Id, int IndiceZona, double Lat, double Lon, double Amplitude, int Codigo);
 
+    // Laço da thread de envio. Cada volta do do/while é um ciclo de Total pacotes;
+    // com "Manter evento" marcado, o ciclo se repete até o Parar.
     private void Executar(CancellationToken token)
     {
         try
         {
+            // Socket próprio desta thread: nada é compartilhado com a oscilação nem com a UI.
             using var emissor = new EmissorUdp(p.Destino, contadores);
             var rnd = new Random();
             var ritmo = new ControleRitmo(this);
@@ -137,6 +143,7 @@ public sealed class GeradorLote
 
                 for (int k = 0; k < p.Total; k++)
                 {
+                    // Segura até a hora do próximo pacote; devolve false se o Parar foi clicado.
                     if (!ritmo.AguardarVez(token)) return;
 
                     if (!ReferenceEquals(comp, composicao))
@@ -254,6 +261,7 @@ public sealed class GeradorLote
         {
             while (true)
             {
+                // Parar clicado: a thread sai sozinha, ninguém precisa matá-la.
                 if (token.IsCancellationRequested) return false;
 
                 int t = dono.Taxa;
@@ -264,6 +272,7 @@ public sealed class GeradorLote
                     Rebase();
                 }
 
+                // Quantos pacotes já deveriam ter saído desde a referência, e quantos faltam.
                 long devidos = (long)(relogio.Elapsed.TotalSeconds * t);
                 long atraso = devidos - enviadosDesdeReferencia;
 
@@ -275,12 +284,14 @@ public sealed class GeradorLote
                     continue;
                 }
 
+                // Atrasado: libera o pacote na hora.
                 if (atraso > 0)
                 {
                     enviadosDesdeReferencia++;
                     return true;
                 }
 
+                // Adiantado: espera 1 ms (a menor espera que o Sleep consegue) e confere de novo.
                 Thread.Sleep(1);
             }
         }

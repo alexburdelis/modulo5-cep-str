@@ -39,9 +39,11 @@ public sealed class EmissorUdp : IDisposable
     /// <summary>Envia um pacote de telemetria. Retorna false se o socket recusou.</summary>
     public bool Enviar(int idConsumidor, string codigoZona, int codigoEvento, double latitude, double longitude)
     {
+        // Reaproveita o mesmo buffer a cada pacote (sem alocar, sem trabalho extra para o GC).
         buffer.SetLength(0);
         escritor.Reset(buffer);
 
+        // JSON da URI 105/0, na ordem da Tabela 3.1.1.
         escritor.WriteStartObject();
         escritor.WriteString("URI", "105/0");
         escritor.WriteNumber("id_consumidor", idConsumidor);
@@ -55,6 +57,7 @@ public sealed class EmissorUdp : IDisposable
 
         try
         {
+            // UDP: não há confirmação de entrega, só sabemos que o socket aceitou o datagrama.
             socket.SendTo(buffer.GetBuffer(), 0, (int)buffer.Length, SocketFlags.None, destino);
             contadores.ContarEnvio();
             return true;

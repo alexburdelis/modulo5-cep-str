@@ -2,8 +2,10 @@
 /*
 !/.gitignore
 !/README.md
-!/Motor5a/
-!/Gerador5b/
+!/codigo/
+/codigo/*
+!/codigo/Motor5a/
+!/codigo/Gerador5b/
 !/docs/
 
 bin/

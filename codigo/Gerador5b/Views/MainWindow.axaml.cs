@@ -2,7 +2,7 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
-using System.Net;
+using System.Net;   
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Media;
@@ -15,7 +15,7 @@ namespace Gerador5b.Views;
 /// <summary>
 /// Tela principal do Gerador 5b.
 ///
-/// Regra de ouro desta classe: tudo aqui roda na UI Thread e nada aqui envia pacote.
+/// Tudo aqui roda na UI Thread e nada aqui envia pacote.
 /// Os botões só montam os parâmetros e disparam as tarefas de trabalho (GeradorLote e
 /// ControleOscilacao); o DispatcherTimer lê os contadores atômicos a cada 200 ms e
 /// atualiza a tela. Assim a IHM continua respondendo mesmo a 50 mil pacotes/s.
@@ -88,7 +88,7 @@ public partial class MainWindow : Window
         }
 
         txtIp.Text = config.IpMotor;
-        nudPorta.Value = config.PortaMotor;
+        nudPorta.Value = config.PortaMotor; 
 
         nudTaxa.Maximum = Math.Max(config.TaxaEstresse, config.TaxaNominal);
         nudTaxa.Value = config.TaxaNominal;
@@ -173,9 +173,14 @@ public partial class MainWindow : Window
     //  Lote
     // ------------------------------------------------------------------
 
-    private void BtnIniciar_Click(object? sender, RoutedEventArgs e)
+//@
+//
+    private void BtnIniciar_Click(object? sender, RoutedEventArgs e) 
     {
+        // Evita iniciar outro lote enquanto o envio atual ainda está ativo.
         if (tarefaLote is not null) return;
+
+        // Primeiro confirma destino, zona e coordenadas informados na tela.
         if (!LerDestino(out IPEndPoint? destino)) return;
         if (zonaSelecionada is null)
         {
@@ -184,6 +189,7 @@ public partial class MainWindow : Window
         }
         if (!LerCoordenadas(out double lat, out double lon) || !ValidarCentro(zonaSelecionada, lat, lon)) return;
 
+        // Trabalha com uma cópia das zonas para não alterar os dados originais em uso pela interface.
         var copiaZonas = zonas.Select(z => z.Clonar()).ToList();
         if (copiaZonas.Any(z => z.TotalUnidades <= 0))
         {
@@ -191,6 +197,7 @@ public partial class MainWindow : Window
             return;
         }
 
+        // Junta os valores dos controles em uma configuração única do lote.
         var parametros = new ParametrosLote
         {
             Destino = destino,
@@ -207,10 +214,13 @@ public partial class MainWindow : Window
             IdExcluido = Inteiro(nudIdOsc)
         };
 
+        // Token usado pelo Parar. O GeradorLote recebe só os parâmetros copiados acima
+        // e roda numa thread própria; daqui em diante a UI não participa do envio.
         ctsLote = new CancellationTokenSource();
         gerador = new GeradorLote(parametros, contadores, Inteiro(nudTaxa), chkManter.IsChecked == true);
         tarefaLote = gerador.Iniciar(ctsLote.Token);
 
+        // Reinicia o indicador visual para acompanhar o novo lote.
         barraProgresso.Maximum = parametros.Total;
         barraProgresso.Value = 0;
 
@@ -386,8 +396,11 @@ public partial class MainWindow : Window
     //  Atualização periódica da tela (UI Thread)
     // ------------------------------------------------------------------
 
+    // Roda a cada 200 ms na UI Thread. A tela só lê os contadores que as threads de envio
+    // atualizam; nenhuma thread de envio mexe nos controles.
     private void TimerTela_Tick(object? sender, EventArgs e)
     {
+        // Tempo e contador lidos juntos, um logo depois do outro.
         double agora = relogioTela.Elapsed.TotalSeconds;
         long enviados = contadores.Enviados;
 
@@ -412,6 +425,7 @@ public partial class MainWindow : Window
 
         AtualizarGrafico(agora, taxaReal);
 
+        // O fim das tarefas é percebido aqui, e não no clique do Parar (que não espera nada).
         if (tarefaLote is { IsCompleted: true }) FinalizarLote();
         if (tarefaOscilacao is { IsCompleted: true }) FinalizarOscilacao();
 

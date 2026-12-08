@@ -61,6 +61,8 @@ public sealed class FilaCompartilhada
     public void Publicar(in Telemetria item)
     {
         long h = cabeca;
+        // Antes de gravar, confere se algum leitor ficou uma volta inteira para trás.
+        // Se ficou, empurra o cursor dele em vez de esperar (RST-02).
         foreach (LeitorFila l in leitores)
         {
             while (true)
@@ -75,6 +77,8 @@ public sealed class FilaCompartilhada
                 // O leitor avançou sozinho entre a leitura e o CAS: confere de novo.
             }
         }
+        // Grava o slot primeiro e só depois publica a nova cabeça: assim nenhum leitor
+        // enxerga uma posição que ainda não foi escrita.
         slots[h & mascara] = item;
         Volatile.Write(ref cabeca, h + 1);
     }
@@ -90,6 +94,8 @@ public sealed class FilaCompartilhada
                 item = default;
                 return false;
             }
+            // Copia o slot e só então avança o cursor. O CompareExchange falha se a rede
+            // empurrou o cursor nesse meio tempo (a cópia pode estar rasgada).
             item = slots[c & mascara];
             if (Interlocked.CompareExchange(ref leitor.posicao, c + 1, c) == c)
                 return true;

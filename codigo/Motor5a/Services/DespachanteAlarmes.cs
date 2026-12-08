@@ -158,6 +158,8 @@ public sealed class DespachanteAlarmes : IDisposable
         IPEndPoint para;
         int copias = 0;
 
+        // As duas regras podem disparar ao mesmo tempo. O lock garante id_alarme único e
+        // rajadas que não se misturam; só é usado quando há alarme, nunca por pacote.
         lock (trava)
         {
             id = ++ultimoId;
@@ -187,6 +189,7 @@ public sealed class DespachanteAlarmes : IDisposable
             }
         }
 
+        // Fora do lock: log em disco e aviso para a tela não seguram a outra regra.
         string json = Encoding.UTF8.GetString(datagrama);
         var alarme = new AlarmeEmitido(id, agora, uri, regra, codigo, alvo, quantidade, vertices,
             para.ToString(), copias, json);

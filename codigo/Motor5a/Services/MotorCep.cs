@@ -107,11 +107,14 @@ public sealed class MotorCep
     //  Thread de rede: E1 (bind) → E2 (backoff) → E3 (recepção)
     // --------------------------------------------------------------
 
+    // Thread 5a-Rede: só recebe, valida e publica na fila. Nenhuma regra roda aqui,
+    // para a recepção nunca atrasar por causa de processamento.
     private void LacoRede(CancellationToken token)
     {
         var validador = new ValidadorTelemetria(p.Zonas);
-        var buffer = new byte[65_536];
+        var buffer = new byte[65_536]; // alocado uma vez; reaproveitado em todo Receive
 
+        // Laço externo: se o socket cair em E3, volta a E1/E2 e reabre.
         while (!token.IsCancellationRequested)
         {
             Socket? socket = AbrirSocketComTentativas(token);
@@ -142,6 +145,8 @@ public sealed class MotorCep
                         continue; // só para olhar o token de cancelamento
                     }
 
+                    // Pacote fora do schema 105/0 só é contado (RST-04); o válido vai para a fila,
+                    // que nunca bloqueia esta thread.
                     if (validador.TentarLer(buffer.AsSpan(0, n), Stopwatch.GetTimestamp(), out Telemetria t))
                     {
                         fila!.Publicar(in t);

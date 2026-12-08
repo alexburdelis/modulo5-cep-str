@@ -226,6 +226,8 @@ public partial class MainWindow : Window
     //  Atualização periódica da tela (UI Thread)
     // ------------------------------------------------------------------
 
+    // A cada 200 ms, na UI Thread: esvazia as filas de log e de alarmes e depois lê os
+    // contadores das threads para calcular as taxas e desenhar o gráfico.
     private void TimerTela_Tick(object? sender, EventArgs e)
     {
         MotorCep? m = motor;

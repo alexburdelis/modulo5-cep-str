@@ -102,6 +102,8 @@ public sealed class Regra1Volume
         }
     }
 
+    // Por pacote: falta (1) põe ou atualiza o consumidor na lista da zona; normal (0) tira.
+    // Chave = id_consumidor, então pacotes repetidos da mesma casa contam uma vez só.
     private void Processar(in Telemetria t)
     {
         EstadoDaZona z = zonas[t.IndiceZona];
@@ -111,6 +113,8 @@ public sealed class Regra1Volume
             z.Janela.Remove(t.IdConsumidor);
     }
 
+    // Chamado a cada 100 ms. Máquina de estados de cada zona:
+    // OPERACAO_NORMAL -> EM_ALARME (abertura) e EM_ALARME -> OPERACAO_NORMAL (restabelecimento).
     private void Avaliar(long agora)
     {
         ParametrosRegra1 p = parametros;
@@ -119,10 +123,11 @@ public sealed class Regra1Volume
 
         foreach (EstadoDaZona z in zonas)
         {
-            int nLim = p.NLim(z.Zona.TotalUnidades);
+            int nLim = p.NLim(z.Zona.TotalUnidades); // max(N_piso, p_limiar * U_z) = 500 por padrão
 
             if (z.Estado == EstadoZona.OPERACAO_NORMAL)
             {
+                // Só roda o DBSCAN (caro) quando o volume já passou do limiar.
                 int recentes = ContarRecentes(z, limite);
                 z.Recentes = recentes;
                 if (recentes < nLim || agora < z.ProximoDbscan) continue;
@@ -132,6 +137,7 @@ public sealed class Regra1Volume
                 z.UltimoCluster = cluster.Count;
                 if (cluster.Count < nLim) continue; // volume alto, mas espalhado: é ruído
 
+                // Cluster confirmado: polígono = fecho convexo dos pontos do maior cluster.
                 z.Poligono = FechoConvexo.Calcular(cluster.Select(c => (c.Lat, c.Lon)));
                 z.IdsEvento.Clear();
                 foreach (var c in cluster) z.IdsEvento.Add(c.Id);
@@ -144,6 +150,8 @@ public sealed class Regra1Volume
             else // EM_ALARME
             {
                 z.Recentes = ContarRecentes(z, limite);
+                // Restabelecimento: só cai abaixo de N_piso quando as casas mandam código 0.
+                // Silêncio não conta (o consumidor continua na lista).
                 if (z.Janela.Count < p.NPiso)
                 {
                     despachante.EmitirArea((int)CodigoEvento.OperacaoNormal, z.Zona.Codigo, z.IdsEvento.Count,
