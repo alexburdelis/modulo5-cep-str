@@ -7,7 +7,7 @@ Aplicação desktop em C# / .NET 8 com Avalonia UI, no mesmo padrão do Gerador 
 Requer o SDK do .NET 8.
 
 ```bash
-cd Motor5a
+cd codigo/Motor5a
 dotnet run -c Release
 ```
 
@@ -51,7 +51,7 @@ A IHM mostra o valor efetivo logo abaixo do botão Iniciar.
 
 ## Roteiros de aceitação (com o Gerador 5b)
 
-Para dispensar o Wireshark, deixe um receptor de teste rodando: o `Monitor3Teste` (`cd ../Monitor3Teste && dotnet run`, mapa das zonas com o polígono) ou `python3 tools/escutar_modulo3.py --porta 3333` (valida o schema). Os dois usam a porta 3333, sem sudo; rode um de cada vez. Na IHM do 5a, use a porta 3333 e clique em Aplicar destino.
+Para dispensar o Wireshark, deixe um receptor de teste rodando: `python3 tools/escutar_modulo3.py --porta 3333` (valida o schema). Ele usa a porta 3333, sem sudo. Na IHM do 5a, use a porta 3333 e clique em Aplicar destino.
 
 - **REQ-5.3**: no 5b, use ZONA_CENTRO, total 300.000, mesma área 0 e Manter evento marcado, e clique em Iniciar (só telemetria normal, nenhum alarme). Com o lote rodando, ponha mesma área 1.000 e código 1 e clique em Aplicar evento: cerca de 5 s depois chega uma rajada 105/1 com código 1 (≈500 casas). Mude para 2.000 e Aplicar evento: não chega novo 105/1, mas "Casas em falta" sobe. Clique em Apagar evento da zona: em cerca de 1 s chega uma rajada 105/1 com código 0 e novo id_alarme. Aplique de novo e clique em Parar: o alarme continua aberto. Repita com código 2: nenhum alarme. Duas zonas: aplique na Leste e depois na Norte; as duas ficam EM_ALARME e apagar uma não fecha a outra.
 - **REQ-5.4**: no 5b, use id_consumidor 4502, 3 ciclos e intervalo de 20.000 ms, e clique em Injetar. Chega um 105/2 com frequencia_quedas 3. Uma falta contínua (Alternar estado uma vez, deixando em 1) não gera alerta.

@@ -7,7 +7,7 @@ Aplicação desktop em C# / .NET 8 com Avalonia UI. Emula a telemetria das 300.0
 Requer o SDK do .NET 8.
 
 ```bash
-cd Gerador5b
+cd codigo/Gerador5b
 dotnet run -c Release
 ```
 
